@@ -39,7 +39,6 @@ const TEXT = {
       '自动生成，请修改 `src/*.types.ts` 的 TSDoc 或 `src/meta.ts` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
-    doc: '文档',
     install: '安装',
     style: '按需引入样式',
     usage: '使用',
@@ -68,7 +67,6 @@ const TEXT = {
       'Auto-generated. Edit TSDoc in `src/*.types.ts` or `src/meta.ts`, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
-    doc: 'Docs',
     install: 'Install',
     style: 'Import styles',
     usage: 'Usage',
@@ -425,11 +423,6 @@ const readmeUsage = (component, locale) => {
   return `\`\`\`vue\n${source}\n\`\`\``;
 };
 
-const readmeDocPath = (component, locale) =>
-  locale === 'zh-CN'
-    ? `../../../docs/components/${component.slug}.md`
-    : `../../../docs/en/components/${component.slug}.md`;
-
 const readmeExampleLines = (component, locale) => {
   const separator = locale === 'en-US' ? ': ' : '：';
   return examplesFor(component, locale)
@@ -440,16 +433,11 @@ const readmeExampleLines = (component, locale) => {
     .join('\n');
 };
 
-const renderReadme = (component, locale, { standalone = false } = {}) => {
+const renderReadme = (component, locale) => {
   const t = (key) => text(locale, key);
   const { meta, packageName } = component;
   const info = localized(meta, locale, component.translations);
   const usage = readmeUsage(component, locale);
-  const docPath = standalone
-    ? locale === DEFAULT_LOCALE
-      ? './'
-      : '../'
-    : readmeDocPath(component, locale);
   const exampleLines = readmeExampleLines(component, locale);
   const category = CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category;
   const since = meta.since ?? '0.1.0';
@@ -463,7 +451,6 @@ ${info.description}
 
 - ${t('category')}：${category}
 - ${t('since')}：${since}
-- ${t('doc')}：[${component.slug}](${docPath})
 
 ## ${t('install')}
 
@@ -540,8 +527,6 @@ const writeLocale = async (components, locale) => {
   const t = (key) => text(locale, key);
   for (const component of components) {
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
-    const readmeName = locale === 'zh-CN' ? 'README.md' : 'README.en.md';
-    await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
   }
 
   const indexLines = components.map((component) => {

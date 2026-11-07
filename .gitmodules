@@ -1,0 +1,9 @@
+[submodule "docs/agents/core"]
+	path = docs/agents/core
+	url = git@github.com:UiloOrg/agent-rules-core.git
+[submodule "docs/agents/testing"]
+	path = docs/agents/testing
+	url = git@github.com:UiloOrg/agent-rules-testing.git
+[submodule "docs/agents/release"]
+	path = docs/agents/release
+	url = git@github.com:UiloOrg/agent-rules-release.git

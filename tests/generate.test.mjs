@@ -72,4 +72,6 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   const entries = await readdir(component);
   assert.ok(!entries.includes('README.md'));
   assert.ok(!entries.includes('README.en.md'));
+  const overview = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(overview, /https:\/\/github\.com\/UiloOrg\/kit-demo/);
 });

@@ -548,7 +548,8 @@ ${indexLines.join('\n')}
   const readme = locale === 'zh-CN' ? 'README.md' : 'README.en.md';
   const lines = components.map((component) => {
     const info = localized(component.meta, locale, component.translations);
-    return `- [${info.title}](./${component.dirName}/${readme}) — \`${component.packageName}\``;
+    const repo = `https://github.com/UiloOrg/kit-${component.dirName}`;
+    return `- [${info.title}](${repo}) — \`${component.packageName}\``;
   });
   await writeFile(
     join(root, readme),

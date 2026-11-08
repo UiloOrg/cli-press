@@ -2,6 +2,20 @@
 
 Uilo 组件文档生成与翻译，组件仓与聚合仓共用。
 
+## 安装
+
+```bash
+pnpm add -D @uilo/cli-docs
+```
+
+## 使用
+
+```bash
+uilo-docs --root packages --docs docs
+uilo-docs --root . --standalone
+uilo-docs translate
+```
+
 ## 命令
 
 ```bash

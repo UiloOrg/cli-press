@@ -1,5 +1,7 @@
 # @uilo/cli-docs — 子项目规则
 
+> 共用规则与加载顺序：`docs/agents/AGENTS.md`；独立规则：`docs/agents.local/`。
+
 ## 定位
 
 - 文档生成与翻译命令行，组件仓与聚合仓共用。

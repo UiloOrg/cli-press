@@ -30,5 +30,13 @@
     "node": ">=24"
   },
   "packageManager": "pnpm@9.15.0",
-  "prettier": "@uilo/lint-config/prettier"
+  "prettier": "@uilo/lint-config/prettier",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UiloOrg/cli-docs.git"
+  },
+  "publishConfig": {
+    "registry": "http://localhost:4873",
+    "access": "restricted"
+  }
 }

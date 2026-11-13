@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -40,7 +41,6 @@ const TEXT = {
     category: '分类',
     since: '起始版本',
     install: '安装',
-    style: '按需引入样式',
     usage: '使用',
     api: 'API',
     props: '属性',
@@ -68,7 +68,6 @@ const TEXT = {
     category: 'Category',
     since: 'Since',
     install: 'Install',
-    style: 'Import styles',
     usage: 'Usage',
     api: 'API',
     props: 'Props',
@@ -91,6 +90,19 @@ const TEXT = {
     index: '# Components',
   },
 };
+
+const EXTRA_GROUPS = [
+  {
+    category: 'commons',
+    members: ['tokens', 'config', 'overlay'],
+    label: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
+  },
+  {
+    category: 'hooks',
+    members: ['use-controllable-state', 'use-id'],
+    label: { 'zh-CN': '组合式函数', 'en-US': 'Composables' },
+  },
+];
 
 const EXAMPLE_TITLES = {
   BasicDemo: { 'zh-CN': '基础用法', 'en-US': 'Basic usage' },
@@ -392,11 +404,25 @@ ${info.description}
 
 <p class="component-meta">${CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category} · ${t('since')} ${meta.since ?? '0.1.0'}</p>
 
-<PropsTable :props="props" :events="events" :slots="slots" />
+## ${t('install')}
+
+\`\`\`bash
+pnpm add ${component.packageName}
+\`\`\`
+
+## ${t('usage')}
+
+\`\`\`ts
+import { ${meta.name} } from '${component.packageName}';
+\`\`\`
 
 ## ${t('examples')}
 
 ${exampleBlocks}
+
+## ${t('api')}
+
+<PropsTable :props="props" :events="events" :slots="slots" />
 
 <script setup>
 ${exampleImports}
@@ -458,25 +484,19 @@ ${info.description}
 pnpm add ${packageName}
 \`\`\`
 
-${t('style')}：
-
-\`\`\`ts
-import '${packageName}/style.css';
-\`\`\`
-
 ## ${t('usage')}
 
 ${usage}
 
-${apiMarkdown(component, locale)}
-
 ## ${t('examples')}
 
 ${exampleLines}
+
+${apiMarkdown(component, locale)}
 `;
 };
 
-const sidebarFor = (components, locale) => {
+const sidebarFor = (components, locale, extras = []) => {
   const categories = new Map();
   for (const component of components) {
     const info = localized(component.meta, locale, component.translations);
@@ -487,10 +507,17 @@ const sidebarFor = (components, locale) => {
     });
     categories.set(component.meta.category, items);
   }
-  return [...categories.entries()].map(([category, items]) => ({
+  const groups = [...categories.entries()].map(([category, items]) => ({
     text: CATEGORY_LABEL[category]?.[locale] ?? category,
     items,
   }));
+  for (const group of EXTRA_GROUPS) {
+    const items = extras
+      .filter((extra) => extra.group === group.category)
+      .map((extra) => ({ text: extra.name, link: `/components/${extra.slug}` }));
+    if (items.length) groups.push({ text: group.label[locale], items });
+  }
+  return groups;
 };
 
 const loadComponents = async () => {
@@ -518,7 +545,7 @@ const loadComponents = async () => {
   return components;
 };
 
-const writeLocale = async (components, locale) => {
+const writeLocale = async (components, locale, extras = []) => {
   const pagesDir =
     locale === 'zh-CN' ? join(docsDir, 'components') : join(docsDir, 'en', 'components');
   await rm(pagesDir, { recursive: true, force: true });
@@ -529,10 +556,15 @@ const writeLocale = async (components, locale) => {
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
   }
 
-  const indexLines = components.map((component) => {
-    const info = localized(component.meta, locale, component.translations);
-    return `| [${info.title}](./${component.slug}) | \`${component.meta.name}\` | ${info.description} |`;
-  });
+  const indexLines = [
+    ...components.map((component) => {
+      const info = localized(component.meta, locale, component.translations);
+      return `| [${info.title}](./${component.slug}) | \`${component.meta.name}\` | ${info.description} |`;
+    }),
+    ...extras.map(
+      (extra) => `| [${extra.name}](./${extra.slug}) | \`${extra.name}\` | ${extra.description} |`,
+    ),
+  ];
   await writeFile(
     join(pagesDir, 'index.md'),
     `${t('overviewTitle')}
@@ -600,18 +632,69 @@ const writeMissing = async (components) => {
   );
 };
 
-const writeSidebar = async (components) => {
+const loadExtras = async () => {
+  const extras = [];
+  for (const group of EXTRA_GROUPS) {
+    for (const member of group.members) {
+      const dir = join(root, group.category, member);
+      const pkgFile = join(dir, 'package.json');
+      try {
+        await read(pkgFile);
+      } catch {
+        continue;
+      }
+      const pkg = JSON.parse(await read(pkgFile));
+      extras.push({
+        name: pkg.name,
+        slug: pkg.name.replace('@uilo/', ''),
+        group: group.category,
+        dir,
+        description: pkg.description ?? '',
+      });
+    }
+  }
+  return extras;
+};
+
+const writeExtras = async (extras) => {
+  for (const locale of LOCALES) {
+    const pagesDir =
+      locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, 'en', 'components');
+    const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
+    for (const extra of extras) {
+      const body = await read(join(extra.dir, readmeName)).catch(() =>
+        read(join(extra.dir, 'README.md')),
+      );
+      const page = `---\ntitle: "${extra.name}"\n---\n\n${body.trim()}\n`;
+      await writeFile(join(pagesDir, `${extra.slug}.md`), page);
+    }
+  }
+};
+
+const writeSidebar = async (components, extras) => {
   await writeFile(
     join(docsDir, '.vitepress', 'sidebar.json'),
     `${JSON.stringify(
       {
-        'zh-CN': sidebarFor(components, 'zh-CN'),
-        'en-US': sidebarFor(components, 'en-US'),
+        'zh-CN': sidebarFor(components, 'zh-CN', extras),
+        'en-US': sidebarFor(components, 'en-US', extras),
       },
       null,
       2,
     )}\n`,
   );
+};
+
+const formatReadme = (dir) => {
+  try {
+    execFileSync('pnpm', ['exec', 'prettier', '--write', 'README.md', 'README.en.md'], {
+      cwd: dir,
+      stdio: 'ignore',
+      timeout: 60_000,
+    });
+  } catch {
+    // 独立安装缺 prettier 时跳过；子仓 ci 的 format:check 会兜底。
+  }
 };
 
 const main = async () => {
@@ -624,6 +707,7 @@ const main = async () => {
       const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
       await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
     }
+    formatReadme(component.dir);
     console.log(`[docs] 生成 ${component.packageName} 的 README`);
     return;
   }
@@ -639,12 +723,15 @@ const main = async () => {
       const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
       await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
     }
+    formatReadme(component.dir);
     console.log(`[docs] 生成 ${component.packageName} 的 README`);
     return;
   }
-  for (const locale of LOCALES) await writeLocale(components, locale);
+  const extras = await loadExtras();
+  for (const locale of LOCALES) await writeLocale(components, locale, extras);
+  await writeExtras(extras);
   await writeMissing(components);
-  await writeSidebar(components);
+  await writeSidebar(components, extras);
   console.log(`[docs] 生成 ${components.length} 个组件的中英文文档与 README`);
 };
 

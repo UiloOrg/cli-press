@@ -378,7 +378,7 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
     .map(
       ({ key }, index) => `### ${exampleTitle({ key }, locale, component.translations)}
 
-<ExampleBlock :source="example${index + 1}Source">
+<ExampleBlock :source="example${index + 1}Source" component="${dirName}" example="${key}">
   <Example${index + 1} />
 </ExampleBlock>`,
     )

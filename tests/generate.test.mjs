@@ -55,6 +55,10 @@ test('standalone README is self-contained and tracked by convention', async (t) 
     assert.doesNotMatch(content, /\.\.\/\.\.\/\.\.\/docs/);
   }
   assert.match(await readFile(join(root, 'README.md'), 'utf8'), /## API/);
+  assert.match(
+    await readFile(join(root, 'README.md'), 'utf8'),
+    /\[UiloOrg\/kit-demo\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\)/,
+  );
 });
 
 test('aggregate mode writes site pages but never component README', async (t) => {
@@ -69,6 +73,10 @@ test('aggregate mode writes site pages but never component README', async (t) =>
 
   const pages = await readdir(join(docs, 'components'));
   assert.ok(pages.includes('demo.md'));
+  assert.match(
+    await readFile(join(docs, 'components', 'demo.md'), 'utf8'),
+    /https:\/\/github\.com\/UiloOrg\/kit-demo/,
+  );
   const entries = await readdir(component);
   assert.ok(!entries.includes('README.md'));
   assert.ok(!entries.includes('README.en.md'));

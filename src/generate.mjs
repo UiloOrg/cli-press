@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import ts from 'typescript';
@@ -47,6 +47,8 @@ const TEXT = {
     events: '事件',
     slots: '插槽',
     examples: '示例',
+    source: '源码',
+    repo: '仓库',
     noExample: '暂无示例。',
     prop: '属性',
     type: '类型',
@@ -57,6 +59,8 @@ const TEXT = {
     slot: '插槽',
     overviewTitle: '# 组件总览',
     overviewIntro: '个基础组件，均来自 `@uilo/kit` 下的独立子项目。',
+    overviewHint: '点击卡片查看组件文档与完整示例。',
+    functionApi: '函数式',
     component: '组件',
     package: '包',
     componentsTitle: '基础组件子项目',
@@ -74,6 +78,8 @@ const TEXT = {
     events: 'Events',
     slots: 'Slots',
     examples: 'Examples',
+    source: 'Source',
+    repo: 'Repository',
     noExample: 'No example yet.',
     prop: 'Prop',
     type: 'Type',
@@ -84,6 +90,8 @@ const TEXT = {
     slot: 'Slot',
     overviewTitle: '# Components',
     overviewIntro: 'base components, each shipped as an independent subproject under `@uilo/kit`.',
+    overviewHint: 'Select a card to open its docs and examples.',
+    functionApi: 'Function',
     component: 'Component',
     package: 'Package',
     componentsTitle: 'Base component subprojects',
@@ -107,6 +115,8 @@ const EXTRA_GROUPS = [
 const EXAMPLE_TITLES = {
   BasicDemo: { 'zh-CN': '基础用法', 'en-US': 'Basic usage' },
   SizesDemo: { 'zh-CN': '尺寸与状态', 'en-US': 'Sizes and states' },
+  ShapesDemo: { 'zh-CN': '形状与样式', 'en-US': 'Shapes and styles' },
+  NumbersDemo: { 'zh-CN': '数值与状态', 'en-US': 'Values and states' },
   StatesDemo: { 'zh-CN': '状态', 'en-US': 'States' },
   ValidationDemo: { 'zh-CN': '校验', 'en-US': 'Validation' },
   MultipleDemo: { 'zh-CN': '组合', 'en-US': 'Composition' },
@@ -272,6 +282,7 @@ const loadComponent = async (dir, category = '') => {
     dirName,
     dir,
     packageName: pkg.name,
+    repo: `https://github.com/UiloOrg/${String(pkg.name).replace(/^@[^/]+\//, '')}`,
     meta,
     props: parseInterface(source, 'Props'),
     events: parseInterface(source, 'Emits'),
@@ -360,7 +371,7 @@ const examplesFor = (component, locale) => {
 
 const renderPage = (component, locale) => {
   const t = (key) => text(locale, key);
-  const { meta, props, events, slots, dirName } = component;
+  const { meta, props, events, slots, dirName, repo } = component;
   const examples = examplesFor(component, locale);
   const info = localized(meta, locale, component.translations);
   const depth = locale === 'zh-CN' ? '../../packages' : '../../../packages';
@@ -402,7 +413,7 @@ title: ${meta.name} ${info.title}
 
 ${info.description}
 
-<p class="component-meta">${CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category} · ${t('since')} ${meta.since ?? '0.1.0'}</p>
+<p class="component-meta">${CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category} · ${t('since')} ${meta.since ?? '0.1.0'} · <a class="component-source" href="${repo}" target="_blank" rel="noreferrer">${t('source')}</a></p>
 
 ## ${t('install')}
 
@@ -461,7 +472,8 @@ const readmeExampleLines = (component, locale) => {
 
 const renderReadme = (component, locale) => {
   const t = (key) => text(locale, key);
-  const { meta, packageName } = component;
+  const { meta, packageName, repo } = component;
+  const repoLabel = repo.replace('https://github.com/', '');
   const info = localized(meta, locale, component.translations);
   const usage = readmeUsage(component, locale);
   const exampleLines = readmeExampleLines(component, locale);
@@ -477,6 +489,7 @@ ${info.description}
 
 - ${t('category')}：${category}
 - ${t('since')}：${since}
+- ${t('repo')}：[${repoLabel}](${repo})
 
 ## ${t('install')}
 
@@ -497,13 +510,14 @@ ${apiMarkdown(component, locale)}
 };
 
 const sidebarFor = (components, locale, extras = []) => {
+  const base = locale === DEFAULT_LOCALE ? '/components' : '/en/components';
   const categories = new Map();
   for (const component of components) {
     const info = localized(component.meta, locale, component.translations);
     const items = categories.get(component.meta.category) ?? [];
     items.push({
       text: `${info.title} ${component.meta.name}`,
-      link: `/components/${component.slug}`,
+      link: `${base}/${component.slug}`,
     });
     categories.set(component.meta.category, items);
   }
@@ -514,10 +528,19 @@ const sidebarFor = (components, locale, extras = []) => {
   for (const group of EXTRA_GROUPS) {
     const items = extras
       .filter((extra) => extra.group === group.category)
-      .map((extra) => ({ text: extra.name, link: `/components/${extra.slug}` }));
+      .map((extra) => ({ text: extra.name, link: `${base}/${extra.slug}` }));
     if (items.length) groups.push({ text: group.label[locale], items });
   }
-  return groups;
+  const overview = {
+    text: locale === DEFAULT_LOCALE ? '概览' : 'Overview',
+    items: [
+      {
+        text: locale === DEFAULT_LOCALE ? '组件总览' : 'All components',
+        link: `${base}/`,
+      },
+    ],
+  };
+  return [overview, ...groups];
 };
 
 const loadComponents = async () => {
@@ -545,6 +568,116 @@ const loadComponents = async () => {
   return components;
 };
 
+const escapeHtml = (value) =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const pascalName = (value) =>
+  value.replace(/(^|[-_])([a-z0-9])/g, (_, __, char) => char.toUpperCase());
+
+const renderComponentCard = async (component, locale, context) => {
+  const { t, depth, imports } = context;
+  const info = localized(component.meta, locale, component.translations);
+  const galleryName = locale === DEFAULT_LOCALE ? 'GalleryDemo.vue' : 'GalleryDemo.en-US.vue';
+  const galleryFile = join(root, component.category, component.dirName, 'gallery', galleryName);
+  const hasGallery = await access(galleryFile)
+    .then(() => true)
+    .catch(() => false);
+  const fallback = examplesFor(component, locale)[0];
+  const examplePath = hasGallery
+    ? `gallery/${galleryName}`
+    : fallback
+      ? `examples/${fallback.file}`
+      : '';
+  const canPreview = Boolean(examplePath);
+  const indexSource = await read(
+    join(root, component.category, component.dirName, 'src', 'index.ts'),
+  ).catch(() => '');
+  const callable = /export\s+(?:const|function)\s+(?:show|open)[A-Z]/.test(indexSource);
+  const tag = callable ? `<span class="component-card__tag">${t('functionApi')}</span>` : '';
+  let preview = `<span class="component-card__initial">${escapeHtml(info.title.slice(0, 1))}</span>`;
+  if (canPreview) {
+    const alias = `Gallery${pascalName(component.dirName)}`;
+    imports.push(
+      `import ${alias} from '${depth}/${component.category}/${component.dirName}/${examplePath}'`,
+    );
+    preview = `<${alias} />`;
+  }
+  return {
+    group: component.meta.category,
+    card: `<a class="component-card" href="./${component.slug}">
+  <div class="component-card__preview${canPreview ? '' : ' component-card__preview--empty'}" aria-hidden="true">${canPreview ? `<GalleryPreview>${preview}</GalleryPreview>` : preview}</div>
+  <div class="component-card__body">
+    <div class="component-card__title">${escapeHtml(info.title)} <code>${escapeHtml(component.meta.name)}</code>${tag}</div>
+    <p class="component-card__desc">${escapeHtml(info.description.replace(/`/g, ''))}</p>
+  </div>
+</a>`,
+  };
+};
+
+const renderExtraCard = (extra) => `<a class="component-card" href="./${extra.slug}">
+  <div class="component-card__preview" aria-hidden="true"><ExtrasPreview slug="${extra.slug}" /></div>
+  <div class="component-card__body">
+    <div class="component-card__title">${escapeHtml(extra.name)}</div>
+    <p class="component-card__desc">${escapeHtml(extra.description.replace(/`/g, ''))}</p>
+  </div>
+</a>`;
+
+const renderOverview = async (components, extras, locale) => {
+  const t = (key) => text(locale, key);
+  const depth = locale === DEFAULT_LOCALE ? '../../packages' : '../../../packages';
+  const vpDepth = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
+  const imports = [
+    `import ExtrasPreview from '${vpDepth}/components/ExtrasPreview.vue'`,
+    `import GalleryPreview from '${vpDepth}/components/GalleryPreview.vue'`,
+  ];
+  const groups = new Map();
+  const addCard = (group, card) => {
+    groups.set(group, [...(groups.get(group) ?? []), card]);
+  };
+
+  for (const component of components) {
+    const { group, card } = await renderComponentCard(component, locale, { t, depth, imports });
+    addCard(group, card);
+  }
+  for (const extra of extras) addCard(extra.group, renderExtraCard(extra));
+
+  const labelOf = (group) => {
+    const extra = EXTRA_GROUPS.find((item) => item.category === group);
+    return extra ? extra.label[locale] : (CATEGORY_LABEL[group]?.[locale] ?? group);
+  };
+
+  const sections = [...groups.entries()]
+    .map(
+      ([group, cards]) => `## ${labelOf(group)}
+
+<div class="component-gallery">
+${cards.join('\n')}
+</div>`,
+    )
+    .join('\n\n');
+
+  return `---
+outline: false
+---
+
+${t('overviewTitle')}
+
+${components.length} ${t('overviewIntro')}
+
+<p class="component-overview__hint">${t('overviewHint')}</p>
+
+${sections}
+
+<script setup>
+${imports.join('\n')}
+</script>
+`;
+};
+
 const writeLocale = async (components, locale, extras = []) => {
   const pagesDir =
     locale === 'zh-CN' ? join(docsDir, 'components') : join(docsDir, 'en', 'components');
@@ -556,26 +689,7 @@ const writeLocale = async (components, locale, extras = []) => {
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
   }
 
-  const indexLines = [
-    ...components.map((component) => {
-      const info = localized(component.meta, locale, component.translations);
-      return `| [${info.title}](./${component.slug}) | \`${component.meta.name}\` | ${info.description} |`;
-    }),
-    ...extras.map(
-      (extra) => `| [${extra.name}](./${extra.slug}) | \`${extra.name}\` | ${extra.description} |`,
-    ),
-  ];
-  await writeFile(
-    join(pagesDir, 'index.md'),
-    `${t('overviewTitle')}
-
-${components.length} ${t('overviewIntro')}
-
-| ${t('component')} | ${t('package')} | ${t('description')} |
-| --- | --- | --- |
-${indexLines.join('\n')}
-`,
-  );
+  await writeFile(join(pagesDir, 'index.md'), await renderOverview(components, extras, locale));
 
   const readme = locale === 'zh-CN' ? 'README.md' : 'README.en.md';
   const lines = components.map((component) => {

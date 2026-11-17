@@ -12,5 +12,7 @@ concurrency:
 
 jobs:
   ci:
+    # 内部 registry 就绪后，在组织/仓库变量中设置 UILO_SUBPACKAGE_CI=true 开启
+    if: vars.UILO_SUBPACKAGE_CI == true
     uses: UiloOrg/ci-workflows/.github/workflows/package-ci.yml@main
     secrets: inherit

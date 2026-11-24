@@ -38,7 +38,7 @@ const CATEGORY_LABEL = {
 const TEXT = {
   'zh-CN': {
     generated:
-      '自动生成，请修改 `src/*.types.ts` 的 TSDoc 或 `src/meta.ts` 后运行 `pnpm docs:gen`。',
+      '自动生成，请修改 `src/*.types.ts`（或组件 `<script>` 块）的 TSDoc 或 `src/meta.ts` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
     install: '安装',
@@ -73,7 +73,7 @@ const TEXT = {
   },
   'en-US': {
     generated:
-      'Auto-generated. Edit TSDoc in `src/*.types.ts` or `src/meta.ts`, then run `pnpm docs:gen`.',
+      'Auto-generated. Edit TSDoc in `src/*.types.ts` (or the component `<script>` block) or `src/meta.ts`, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
     install: 'Install',
@@ -136,6 +136,12 @@ const EXAMPLE_TITLES = {
 };
 
 const read = (file) => readFile(file, 'utf8');
+const SCRIPT_BLOCK = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+
+/** 组件类型可写在 `src/*.types.ts`，也可写在 SFC 的 `<script>` 块。 */
+const sfcScriptSource = (text) =>
+  [...text.matchAll(SCRIPT_BLOCK)].map((match) => match[1]).join('\n');
+
 const parseSource = (file, text) =>
   ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
@@ -377,9 +383,9 @@ const typeFiles = async (dir, files = []) => {
       if (!TYPE_DIRS.has(entry.name)) await typeFiles(join(dir, entry.name), files);
       continue;
     }
-    if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
-      files.push(join(dir, entry.name));
-    }
+    const isTypeFile =
+      (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) || entry.name.endsWith('.vue');
+    if (entry.isFile() && isTypeFile) files.push(join(dir, entry.name));
   }
   return files;
 };
@@ -387,8 +393,10 @@ const typeFiles = async (dir, files = []) => {
 const loadTypeIndex = async (base) => {
   const index = new Map();
   for (const file of await typeFiles(base)) {
-    const source = await read(file).catch(() => '');
-    if (!source) continue;
+    const fromSfc = file.endsWith('.vue');
+    const raw = await read(file).catch(() => '');
+    const source = fromSfc ? sfcScriptSource(raw) : raw;
+    if (!source.trim()) continue;
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const nodes = [];
     ast.forEachChild((node) => {
@@ -396,6 +404,9 @@ const loadTypeIndex = async (base) => {
     });
     for (const node of nodes) {
       if (!ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node)) continue;
+      if (fromSfc && !node.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword)) {
+        continue;
+      }
       const name = node.name.text;
       const doc = tsdoc(node);
       const isInterface = ts.isInterfaceDeclaration(node);
@@ -417,6 +428,7 @@ const loadTypeIndex = async (base) => {
 };
 
 const addExportAliases = async (index, base) => {
+  const indexedFiles = new Set([...index.values()].flat().map((item) => item.file));
   for (const file of await typeFiles(base)) {
     if (!file.endsWith(`${sep}src${sep}index.ts`)) continue;
     const source = await read(file).catch(() => '');
@@ -430,7 +442,11 @@ const addExportAliases = async (index, base) => {
       )
         continue;
       if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
-      const targetFile = resolve(dirname(file), `${node.moduleSpecifier.text}.ts`);
+      const basePath = resolve(dirname(file), node.moduleSpecifier.text);
+      const targetFile = [basePath, `${basePath}.ts`].find((candidate) =>
+        indexedFiles.has(candidate),
+      );
+      if (!targetFile) continue;
       for (const element of node.exportClause.elements) {
         if (!element.propertyName) continue;
         const alias = element.name.text;
@@ -507,6 +523,21 @@ const resolveTypes = (component, index, components = []) => {
   return { types: result, links };
 };
 
+const loadTypeSource = async (dir) => {
+  const srcDir = join(dir, 'src');
+  const files = await readdir(srcDir);
+  const typesFile = files.find((file) => file.endsWith('.types.ts'));
+  if (typesFile) {
+    const file = join(srcDir, typesFile);
+    return { file, text: await read(file) };
+  }
+  const vueFile = files.find((file) => /^U.+\.vue$/.test(file));
+  if (!vueFile) return undefined;
+  const file = join(srcDir, vueFile);
+  const text = sfcScriptSource(await read(file));
+  return text.trim() ? { file: `${file}.ts`, text } : undefined;
+};
+
 const loadComponent = async (dir, category = '') => {
   const dirName = dir.split('/').pop();
   const pkg = JSON.parse(await read(join(dir, 'package.json')));
@@ -517,9 +548,9 @@ const loadComponent = async (dir, category = '') => {
     return undefined;
   }
   const meta = parseMeta(metaText);
-  const typesFile = (await readdir(join(dir, 'src'))).find((file) => file.endsWith('.types.ts'));
-  if (!typesFile) return undefined;
-  const source = parseSource(typesFile, await read(join(dir, 'src', typesFile)));
+  const typeSource = await loadTypeSource(dir);
+  if (!typeSource) return undefined;
+  const source = parseSource(typeSource.file, typeSource.text);
   const examplesDir = join(dir, 'examples');
   const exampleFiles = (await readdir(examplesDir)).filter((file) => file.endsWith('.vue')).sort();
   const exampleMap = new Map();

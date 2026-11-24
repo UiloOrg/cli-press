@@ -61,6 +61,48 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   );
 });
 
+test('types declared in the SFC script block are read', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await rm(join(root, 'src', 'demo.types.ts'));
+  await writeFile(
+    join(root, 'src', 'UDemo.vue'),
+    `<script lang="ts">
+export interface Props {
+  /** 是否禁用。 */
+  disabled?: boolean;
+  /** 内部组件配置。 */
+  subComponents?: SubComponents;
+}
+
+export interface SubComponents {
+  /** 内部链接。 */
+  link?: { href?: string };
+}
+
+export interface Emits {}
+
+export interface Slots {}
+</script>
+
+<script setup lang="ts">
+defineProps<Props>();
+</script>
+
+<template><div /></template>
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const readme = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(readme, /`disabled\?`/);
+  assert.match(readme, /是否禁用/);
+  assert.match(readme, /### 类型定义/);
+  assert.match(readme, /#### `SubComponents`/);
+});
+
 test('aggregate mode writes site pages but never component README', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

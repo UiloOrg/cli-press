@@ -886,6 +886,20 @@ const readmeExampleLines = (component, locale) => {
     .join('\n');
 };
 
+const README_LANGUAGES = {
+  'zh-CN': { current: '简体中文', alternate: 'English', alternateFile: 'README.en.md' },
+  'en-US': { current: 'English', alternate: '简体中文', alternateFile: 'README.md' },
+};
+
+/** README 语言切换：GitHub 与 npm 都能用的绝对仓库链接。 */
+const readmeLanguageSwitch = (locale, repo) => {
+  const entry = README_LANGUAGES[locale] ?? README_LANGUAGES[DEFAULT_LOCALE];
+  const alternate = `[${entry.alternate}](${repo}/blob/main/${entry.alternateFile})`;
+  return locale === DEFAULT_LOCALE
+    ? `${entry.current} | ${alternate}`
+    : `${alternate} | ${entry.current}`;
+};
+
 const renderReadme = (component, locale) => {
   const t = (key) => text(locale, key);
   const { meta, packageName, repo } = component;
@@ -898,6 +912,8 @@ const renderReadme = (component, locale) => {
   const title = `# ${meta.name} ${info.title}`;
 
   return `${title}
+
+${readmeLanguageSwitch(locale, repo)}
 
 > ${t('generated')}
 

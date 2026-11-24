@@ -57,6 +57,14 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   assert.match(await readFile(join(root, 'README.md'), 'utf8'), /## API/);
   assert.match(
     await readFile(join(root, 'README.md'), 'utf8'),
+    /简体中文 \| \[English\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.en\.md\)/,
+  );
+  assert.match(
+    await readFile(join(root, 'README.en.md'), 'utf8'),
+    /\[简体中文\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.md\) \| English/,
+  );
+  assert.match(
+    await readFile(join(root, 'README.md'), 'utf8'),
     /\[UiloOrg\/kit-demo\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\)/,
   );
 });

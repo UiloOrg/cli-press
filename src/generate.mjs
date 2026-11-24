@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+/* eslint-disable max-lines-per-function, max-depth */
 import { execFileSync } from 'node:child_process';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 
 import ts from 'typescript';
 
@@ -46,6 +47,10 @@ const TEXT = {
     props: '属性',
     events: '事件',
     slots: '插槽',
+    expose: '实例方法',
+    method: '方法',
+    types: '类型定义',
+    field: '字段',
     examples: '示例',
     source: '源码',
     repo: '仓库',
@@ -77,6 +82,10 @@ const TEXT = {
     props: 'Props',
     events: 'Events',
     slots: 'Slots',
+    expose: 'Exposed API',
+    method: 'Method',
+    types: 'Type definitions',
+    field: 'Field',
     examples: 'Examples',
     source: 'Source',
     repo: 'Repository',
@@ -102,26 +111,28 @@ const TEXT = {
 const EXTRA_GROUPS = [
   {
     category: 'commons',
-    members: ['tokens', 'config', 'overlay'],
+    members: ['tokens', 'style', 'config', 'overlay'],
     label: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
   },
   {
     category: 'hooks',
-    members: ['use-controllable-state', 'use-id'],
+    members: ['use-controllable-state', 'use-id', 'use-async-action'],
     label: { 'zh-CN': '组合式函数', 'en-US': 'Composables' },
+  },
+  {
+    category: 'functions',
+    members: ['clipboard', 'canvas', 'script', 'env', 'location', 'i18n'],
+    label: { 'zh-CN': '前端函数', 'en-US': 'Functions' },
   },
 ];
 
 const EXAMPLE_TITLES = {
   BasicDemo: { 'zh-CN': '基础用法', 'en-US': 'Basic usage' },
+  FeaturesDemo: { 'zh-CN': '功能示例', 'en-US': 'Features' },
+  StatesDemo: { 'zh-CN': '状态', 'en-US': 'States' },
   SizesDemo: { 'zh-CN': '尺寸与状态', 'en-US': 'Sizes and states' },
   ShapesDemo: { 'zh-CN': '形状与样式', 'en-US': 'Shapes and styles' },
   NumbersDemo: { 'zh-CN': '数值与状态', 'en-US': 'Values and states' },
-  StatesDemo: { 'zh-CN': '状态', 'en-US': 'States' },
-  ValidationDemo: { 'zh-CN': '校验', 'en-US': 'Validation' },
-  MultipleDemo: { 'zh-CN': '组合', 'en-US': 'Composition' },
-  ResponsiveDemo: { 'zh-CN': '响应式', 'en-US': 'Responsive' },
-  FunctionDemo: { 'zh-CN': '函数调用', 'en-US': 'Function call' },
 };
 
 const read = (file) => readFile(file, 'utf8');
@@ -143,28 +154,80 @@ const tsdoc = (node) => {
 };
 
 const memberName = (member) =>
-  member.name
-    .getText()
-    .replace(/^['"]|['"]$/g, '')
-    .replace(/^\[|\]$/g, '');
+  (member.name?.getText() ?? '').replace(/^['"]|['"]$/g, '').replace(/^\[|\]$/g, '');
 
-const parseInterface = (source, name) => {
-  let result = [];
+const scopeParams = (member) => {
+  const type = member.type;
+  if (!type || !ts.isFunctionTypeNode(type)) return [];
+  const scope = type.parameters[0]?.type;
+  if (!scope || !ts.isTypeLiteralNode(scope)) return [];
+  return scope.members
+    .filter((param) => param.name)
+    .map((param) => ({
+      name: memberName(param),
+      type: param.type?.getText() ?? 'unknown',
+    }));
+};
+
+const interfaceMembers = (node, withParams = false) =>
+  node
+    ? node.members
+        .filter((member) => member.name)
+        .map((member) => {
+          const doc = tsdoc(member);
+          const params = withParams ? scopeParams(member) : [];
+          return {
+            name: memberName(member),
+            type: member.type?.getText() ?? 'unknown',
+            required: !member.questionToken,
+            default: doc.tags.default ?? '',
+            description: doc.description,
+            descriptionEn: doc.en,
+            ...(params.length ? { params } : {}),
+          };
+        })
+    : [];
+
+const interfaceMap = (source) => {
+  const interfaces = new Map();
   source.forEachChild((node) => {
-    if (!ts.isInterfaceDeclaration(node) || node.name.text !== name) return;
-    result = node.members.map((member) => {
-      const doc = tsdoc(member);
-      return {
-        name: memberName(member),
-        type: member.type?.getText() ?? 'unknown',
-        required: !member.questionToken,
-        default: doc.tags.default ?? '',
-        description: doc.description,
-        descriptionEn: doc.en,
-      };
-    });
+    if (ts.isInterfaceDeclaration(node)) interfaces.set(node.name.text, node);
   });
-  return result;
+  return interfaces;
+};
+
+const parseApiGroups = (source) => {
+  const interfaces = interfaceMap(source);
+  if (interfaces.has('Props')) {
+    return [
+      {
+        name: '',
+        props: interfaceMembers(interfaces.get('Props')),
+        events: interfaceMembers(interfaces.get('Emits')),
+        slots: interfaceMembers(interfaces.get('Slots'), true),
+        expose: interfaceMembers(interfaces.get('Expose')),
+      },
+    ];
+  }
+  const prefixes = [...interfaces.keys()]
+    .map((name) => name.match(/^(.+?)Props$/)?.[1])
+    .filter(Boolean)
+    .sort();
+  if (prefixes.length === 0) return [];
+  const shared = (suffix) =>
+    [...interfaces.keys()].find(
+      (name) => name.endsWith(suffix) && !prefixes.some((prefix) => name === `${prefix}${suffix}`),
+    );
+  const sharedEvents = shared('Emits');
+  const sharedSlots = shared('Slots');
+  const sharedExpose = shared('Expose');
+  return prefixes.map((prefix) => ({
+    name: prefix.startsWith('U') ? prefix : `U${prefix}`,
+    props: interfaceMembers(interfaces.get(`${prefix}Props`)),
+    events: interfaceMembers(interfaces.get(`${prefix}Emits`) ?? interfaces.get(sharedEvents)),
+    slots: interfaceMembers(interfaces.get(`${prefix}Slots`) ?? interfaces.get(sharedSlots), true),
+    expose: interfaceMembers(interfaces.get(`${prefix}Expose`) ?? interfaces.get(sharedExpose)),
+  }));
 };
 
 const unwrapExpression = (node) => {
@@ -223,11 +286,23 @@ const localized = (meta, locale, translations = {}) => {
 };
 
 const loadTranslations = async (dir) => {
+  const translations = {};
   try {
-    return JSON.parse(await read(join(dir, 'src', 'i18n', 'en-US.json')));
-  } catch {
-    return {};
+    Object.assign(translations, JSON.parse(await read(join(dir, 'src', 'i18n', 'en-US.json'))));
+  } catch (error) {
+    if (error instanceof SyntaxError || error.code === 'ENOENT') {
+      // 英文翻译可选
+    } else {
+      throw error;
+    }
   }
+  try {
+    const zh = JSON.parse(await read(join(dir, 'src', 'i18n', 'zh-CN.json')));
+    for (const [key, value] of Object.entries(zh)) translations[`zh-CN.${key}`] = value;
+  } catch {
+    // 中文翻译可选，缺失时回退内置示例标题与 TSDoc
+  }
+  return translations;
 };
 
 const slugOf = (name) =>
@@ -235,6 +310,202 @@ const slugOf = (name) =>
     .replace(/^U/, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase();
+
+const TYPE_IGNORED = new Set([
+  'Array',
+  'Blob',
+  'ComputedRef',
+  'CSSProperties',
+  'Date',
+  'Element',
+  'Event',
+  'File',
+  'FocusEvent',
+  'Function',
+  'HTMLElement',
+  'InjectionKey',
+  'KeyboardEvent',
+  'Map',
+  'MaybeRef',
+  'MouseEvent',
+  'Node',
+  'Omit',
+  'Partial',
+  'Pick',
+  'PointerEvent',
+  'Promise',
+  'PropType',
+  'Readonly',
+  'Record',
+  'Ref',
+  'RegExp',
+  'Set',
+  'Slot',
+  'StyleValue',
+  'VNode',
+  'WeakMap',
+  'WeakSet',
+]);
+
+const TYPE_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  'coverage',
+  'tests',
+  'examples',
+  'gallery',
+]);
+
+const typeNames = (value) => [
+  ...new Set(
+    [...String(value).matchAll(/\b[A-Z][A-Za-z0-9_]*\b/g)]
+      .map((match) => match[0])
+      .filter((name) => !TYPE_IGNORED.has(name)),
+  ),
+];
+
+const typeFiles = async (dir, files = []) => {
+  let entries;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (!TYPE_DIRS.has(entry.name)) await typeFiles(join(dir, entry.name), files);
+      continue;
+    }
+    if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+      files.push(join(dir, entry.name));
+    }
+  }
+  return files;
+};
+
+const loadTypeIndex = async (base) => {
+  const index = new Map();
+  for (const file of await typeFiles(base)) {
+    const source = await read(file).catch(() => '');
+    if (!source) continue;
+    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const nodes = [];
+    ast.forEachChild((node) => {
+      nodes.push(node);
+    });
+    for (const node of nodes) {
+      if (!ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node)) continue;
+      const name = node.name.text;
+      const doc = tsdoc(node);
+      const isInterface = ts.isInterfaceDeclaration(node);
+      const definitions = index.get(name) ?? [];
+      definitions.push({
+        name,
+        file,
+        kind: isInterface ? 'interface' : 'type',
+        typeText: isInterface ? '' : node.type.getText(),
+        description: doc.description,
+        descriptionEn: doc.en,
+        members: isInterface ? interfaceMembers(node) : [],
+      });
+      index.set(name, definitions);
+    }
+  }
+  await addExportAliases(index, base);
+  return index;
+};
+
+const addExportAliases = async (index, base) => {
+  for (const file of await typeFiles(base)) {
+    if (!file.endsWith(`${sep}src${sep}index.ts`)) continue;
+    const source = await read(file).catch(() => '');
+    if (!source) continue;
+    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    for (const node of ast.statements) {
+      if (
+        !ts.isExportDeclaration(node) ||
+        !node.exportClause ||
+        !ts.isNamedExports(node.exportClause)
+      )
+        continue;
+      if (!node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+      const targetFile = resolve(dirname(file), `${node.moduleSpecifier.text}.ts`);
+      for (const element of node.exportClause.elements) {
+        if (!element.propertyName) continue;
+        const alias = element.name.text;
+        const original = element.propertyName.text;
+        const target = (index.get(original) ?? []).find((item) => item.file === targetFile);
+        if (!target || index.has(alias)) continue;
+        index.set(alias, [{ ...target, name: alias, aliasOf: original }]);
+      }
+    }
+  }
+};
+
+const resolveTypes = (component, index, components = []) => {
+  const groups =
+    component.apiGroups?.length > 0
+      ? component.apiGroups
+      : [
+          {
+            props: component.props,
+            events: component.events,
+            slots: component.slots,
+            expose: component.expose,
+          },
+        ];
+  const queue = [];
+  for (const group of groups) {
+    for (const item of [...group.props, ...group.events, ...group.slots, ...(group.expose ?? [])]) {
+      queue.push(...typeNames(item.type));
+      for (const param of item.params ?? []) queue.push(...typeNames(param.type));
+    }
+  }
+  const seen = new Set();
+  const result = [];
+  const links = {};
+  while (queue.length) {
+    const name = queue.shift();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const definitions = index.get(name);
+    if (!definitions?.length) continue;
+    const definition =
+      definitions.find((item) => item.file.startsWith(`${component.dir}/`)) ?? definitions[0];
+    const isLocal = definition.file.startsWith(`${component.dir}/`);
+    const owner = components.find((item) => definition.file.startsWith(`${item.dir}/`));
+    const target = owner && owner !== component ? owner.slug : '';
+    const baseName = definition.aliasOf ?? name;
+    const section =
+      baseName === 'Props' || name.endsWith('Props')
+        ? '#props'
+        : baseName === 'Emits' || name.endsWith('Emits')
+          ? '#events'
+          : baseName === 'Slots' || name.endsWith('Slots')
+            ? '#slots'
+            : baseName === 'Expose' || name.endsWith('Expose')
+              ? '#expose'
+              : `#type-${name}`;
+    if (isLocal) {
+      const { file: _file, ...type } = definition;
+      result.push(type);
+      links[name] = section;
+    } else if (owner) {
+      links[name] = `./${target}${section}`;
+    } else {
+      const { file: _file, ...type } = definition;
+      result.push(type);
+      links[name] = `#type-${name}`;
+    }
+    if (definition.kind === 'interface') {
+      for (const member of definition.members) queue.push(...typeNames(member.type));
+    } else {
+      queue.push(...typeNames(definition.typeText));
+    }
+  }
+  return { types: result, links };
+};
 
 const loadComponent = async (dir, category = '') => {
   const dirName = dir.split('/').pop();
@@ -260,7 +531,18 @@ const loadComponent = async (dir, category = '') => {
     entry.files[localeMatch ? localeMatch[1] : 'default'] = file;
     exampleMap.set(key, entry);
   }
-  const examples = [...exampleMap.values()].sort((a, b) => a.key.localeCompare(b.key));
+  const examplesOrder = pkg.uilo?.examplesOrder ?? [];
+  const orderIndex = new Map(examplesOrder.map((key, index) => [key, index]));
+  // examplesOrder 完全控制顺序;未配置时基础用法默认排第一,其余按字母序
+  const exampleRank = (key) => {
+    const order = orderIndex.get(key);
+    if (order !== undefined) return order;
+    if (key === 'BasicDemo') return -1;
+    return Number.MAX_SAFE_INTEGER;
+  };
+  const examples = [...exampleMap.values()].sort(
+    (a, b) => exampleRank(a.key) - exampleRank(b.key) || a.key.localeCompare(b.key),
+  );
   const exampleSources = {};
   for (const example of examples) {
     for (const file of Object.values(example.files)) {
@@ -276,6 +558,8 @@ const loadComponent = async (dir, category = '') => {
     }
   }
   const translations = await loadTranslations(dir);
+  const apiGroups = parseApiGroups(source);
+  const primary = apiGroups[0] ?? { props: [], events: [], slots: [], expose: [] };
 
   return {
     category,
@@ -284,9 +568,11 @@ const loadComponent = async (dir, category = '') => {
     packageName: pkg.name,
     repo: `https://github.com/UiloOrg/${String(pkg.name).replace(/^@[^/]+\//, '')}`,
     meta,
-    props: parseInterface(source, 'Props'),
-    events: parseInterface(source, 'Emits'),
-    slots: parseInterface(source, 'Slots'),
+    apiGroups,
+    props: primary.props,
+    events: primary.events,
+    slots: primary.slots,
+    expose: primary.expose,
     examples,
     exampleSources,
     translations,
@@ -310,52 +596,122 @@ const table = (headers, rows) =>
 const apiMarkdown = (component, locale) => {
   const t = (key) => text(locale, key);
   const blocks = [`## ${t('api')}`];
-  if (component.props.length) {
-    blocks.push(
-      `### ${t('props')}`,
-      table(
-        [t('prop'), t('type'), t('default'), t('description')],
-        component.props.map((item) => [
-          `\`${item.name}${item.required ? '' : '?'}\``,
-          `\`${item.type}\``,
-          `\`${item.default || '—'}\``,
-          descriptionOf(item, locale, component.translations, 'props') || '—',
-        ]),
-      ),
-    );
+  const groups =
+    component.apiGroups?.length > 0
+      ? component.apiGroups
+      : [
+          {
+            name: '',
+            props: component.props,
+            events: component.events,
+            slots: component.slots,
+            expose: component.expose,
+          },
+        ];
+  const heading = (level) => '#'.repeat(level);
+  const pushGroup = (group, level) => {
+    if (group.props.length) {
+      blocks.push(
+        `${heading(level)} ${t('props')}`,
+        table(
+          [t('prop'), t('type'), t('default'), t('description')],
+          group.props.map((item) => [
+            `\`${item.name}${item.required ? '' : '?'}\``,
+            `\`${item.type}\``,
+            `\`${item.default || '—'}\``,
+            descriptionOf(item, locale, component.translations, 'props') || '—',
+          ]),
+        ),
+      );
+    }
+    if (group.events.length) {
+      blocks.push(
+        `${heading(level)} ${t('events')}`,
+        table(
+          [t('event'), t('payload'), t('description')],
+          group.events.map((item) => [
+            `\`${item.name}\``,
+            `\`${item.type}\``,
+            descriptionOf(item, locale, component.translations, 'events') || '—',
+          ]),
+        ),
+      );
+    }
+    if (group.expose?.length) {
+      blocks.push(
+        `${heading(level)} ${t('expose')}`,
+        table(
+          [t('method'), t('type'), t('description')],
+          group.expose.map((item) => [
+            `\`${item.name}\``,
+            `\`${item.type}\``,
+            descriptionOf(item, locale, component.translations, 'expose') || '—',
+          ]),
+        ),
+      );
+    }
+    if (group.slots.length) {
+      blocks.push(
+        `${heading(level)} ${t('slots')}`,
+        table(
+          [t('slot'), t('payload'), t('description')],
+          group.slots.map((item) => [
+            `\`${item.name}\``,
+            item.params?.length
+              ? item.params.map((param) => `\`${param.name}: ${param.type}\``).join('<br>')
+              : '—',
+            descriptionOf(item, locale, component.translations, 'slots') || '—',
+          ]),
+        ),
+      );
+    }
+  };
+
+  if (groups.length > 1) {
+    for (const group of groups) {
+      blocks.push(`### ${group.name}`);
+      pushGroup(group, 4);
+    }
+  } else {
+    pushGroup(groups[0], 3);
   }
-  if (component.events.length) {
-    blocks.push(
-      `### ${t('events')}`,
-      table(
-        [t('event'), t('payload'), t('description')],
-        component.events.map((item) => [
-          `\`${item.name}\``,
-          `\`${item.type}\``,
-          descriptionOf(item, locale, component.translations, 'events') || '—',
-        ]),
-      ),
-    );
-  }
-  if (component.slots.length) {
-    blocks.push(
-      `### ${t('slots')}`,
-      table(
-        [t('slot'), t('description')],
-        component.slots.map((item) => [
-          `\`${item.name}\``,
-          descriptionOf(item, locale, component.translations, 'slots') || '—',
-        ]),
-      ),
-    );
+  if (component.types?.length) {
+    blocks.push(`${heading(3)} ${t('types')}`);
+    for (const type of component.types) {
+      const description =
+        locale === 'en-US' ? type.descriptionEn || type.description : type.description;
+      blocks.push(`${heading(4)} \`${type.name}\``);
+      if (description) blocks.push(description);
+      if (type.kind === 'type') {
+        blocks.push(`\`\`\`ts\n${type.typeText}\n\`\`\``);
+      } else if (type.members.length) {
+        blocks.push(
+          table(
+            [t('field'), t('type'), t('default'), t('description')],
+            type.members.map((member) => {
+              const memberDescription =
+                locale === 'en-US'
+                  ? member.descriptionEn || member.description
+                  : member.description;
+              return [
+                `\`${member.name}${member.required ? '' : '?'}\``,
+                `\`${member.type}\``,
+                `\`${member.default || '—'}\``,
+                memberDescription || '—',
+              ];
+            }),
+          ),
+        );
+      }
+    }
   }
   return blocks.join('\n\n');
 };
 
 const exampleTitle = (example, locale, translations = {}) =>
-  (locale === DEFAULT_LOCALE
-    ? EXAMPLE_TITLES[example.key]?.[locale]
-    : (translations[`examples.${example.key}`] ?? EXAMPLE_TITLES[example.key]?.[locale])) ??
+  translations[`${locale}.examples.${example.key}`] ??
+  (locale === 'en-US' ? translations[`examples.${example.key}`] : undefined) ??
+  EXAMPLE_TITLES[example.key]?.[locale] ??
   example.key;
 
 const examplesFor = (component, locale) => {
@@ -371,7 +727,8 @@ const examplesFor = (component, locale) => {
 
 const renderPage = (component, locale) => {
   const t = (key) => text(locale, key);
-  const { meta, props, events, slots, dirName, repo } = component;
+  const { meta, props, events, slots, expose, types, dirName, repo } = component;
+  const multiApi = (component.apiGroups?.length ?? 0) > 1;
   const examples = examplesFor(component, locale);
   const info = localized(meta, locale, component.translations);
   const depth = locale === 'zh-CN' ? '../../packages' : '../../../packages';
@@ -386,13 +743,15 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
     )
     .join('\n');
   const exampleBlocks = examples
-    .map(
-      ({ key }, index) => `### ${exampleTitle({ key }, locale, component.translations)}
-
-<ExampleBlock :source="example${index + 1}Source" component="${dirName}" example="${key}">
+    .map(({ key }, index) => {
+      const heading =
+        examples.length > 1
+          ? `### ${exampleTitle({ key }, locale, component.translations)}\n\n`
+          : '';
+      return `${heading}<ExampleBlock :source="example${index + 1}Source" component="${dirName}" example="${key}">
   <Example${index + 1} />
-</ExampleBlock>`,
-    )
+</ExampleBlock>`;
+    })
     .join('\n\n');
   const serialize = (items, prefix) =>
     items
@@ -404,6 +763,22 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
           })},`,
       )
       .join('\n');
+
+  const typeLinks = component.typeLinks ?? {};
+  const hasTypeLinks = Object.keys(typeLinks).length > 0;
+  const hasTypeTable = !multiApi && types.length > 0;
+  const typesTable = hasTypeTable
+    ? `\n\n<TypesTable :types="types" :type-links="typeLinks" />`
+    : '';
+  const typesImport = hasTypeTable
+    ? `\nimport TypesTable from '${vp}/components/TypesTable.vue'`
+    : '';
+  const typesConst = hasTypeTable
+    ? `\nconst types = [\n${types.map((item) => `  ${JSON.stringify(item)},`).join('\n')}\n]`
+    : '';
+  const typeLinksConst = hasTypeLinks
+    ? `\nconst typeLinks = ${JSON.stringify(typeLinks)}`
+    : '\nconst typeLinks = {}';
 
   return `---
 title: ${meta.name} ${info.title}
@@ -431,14 +806,18 @@ import { ${meta.name} } from '${component.packageName}';
 
 ${exampleBlocks}
 
-## ${t('api')}
+${
+  multiApi
+    ? apiMarkdown(component, locale)
+    : `## ${t('api')}
 
-<PropsTable :props="props" :events="events" :slots="slots" />
+<PropsTable :props="props" :events="events" :slots="slots" :expose="expose" :type-links="typeLinks" />${typesTable}`
+}
 
 <script setup>
 ${exampleImports}
 import ExampleBlock from '${vp}/components/ExampleBlock.vue'
-import PropsTable from '${vp}/components/PropsTable.vue'
+import PropsTable from '${vp}/components/PropsTable.vue'${typesImport}
 
 const props = [
 ${serialize(props, 'props')}
@@ -449,6 +828,9 @@ ${serialize(events, 'events')}
 const slots = [
 ${serialize(slots, 'slots')}
 ]
+const expose = [
+${serialize(expose, 'expose')}
+]${typesConst}${typeLinksConst}
 </script>
 `;
 };
@@ -528,7 +910,10 @@ const sidebarFor = (components, locale, extras = []) => {
   for (const group of EXTRA_GROUPS) {
     const items = extras
       .filter((extra) => extra.group === group.category)
-      .map((extra) => ({ text: extra.name, link: `${base}/${extra.slug}` }));
+      .map((extra) => ({
+        text: extra.title?.[locale] ?? extra.name,
+        link: `${base}/${extra.slug}`,
+      }));
     if (items.length) groups.push({ text: group.label[locale], items });
   }
   const overview = {
@@ -544,26 +929,33 @@ const sidebarFor = (components, locale, extras = []) => {
 };
 
 const loadComponents = async () => {
+  const components = [];
   if (standalone) {
     const component = await loadComponent(root);
-    return component ? [component] : [];
+    if (component) components.push(component);
+  } else {
+    for (const category of COMPONENT_CATEGORIES) {
+      let entries;
+      try {
+        entries = await readdir(join(root, category), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      const dirs = entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort();
+      for (const dir of dirs) {
+        const component = await loadComponent(join(root, category, dir), category);
+        if (component) components.push(component);
+      }
+    }
   }
-  const components = [];
-  for (const category of COMPONENT_CATEGORIES) {
-    let entries;
-    try {
-      entries = await readdir(join(root, category), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    const dirs = entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-    for (const dir of dirs) {
-      const component = await loadComponent(join(root, category, dir), category);
-      if (component) components.push(component);
-    }
+  const typeIndex = await loadTypeIndex(root);
+  for (const component of components) {
+    const resolved = resolveTypes(component, typeIndex, components);
+    component.types = resolved.types;
+    component.typeLinks = resolved.links;
   }
   return components;
 };
@@ -592,39 +984,41 @@ const renderComponentCard = async (component, locale, context) => {
     : fallback
       ? `examples/${fallback.file}`
       : '';
-  const canPreview = Boolean(examplePath);
+  const previewAlias = `Gallery${pascalName(component.dirName)}`;
+  if (examplePath) {
+    imports.push(
+      `import ${previewAlias} from '${depth}/${component.category}/${component.dirName}/${examplePath}'`,
+    );
+  }
   const indexSource = await read(
     join(root, component.category, component.dirName, 'src', 'index.ts'),
   ).catch(() => '');
   const callable = /export\s+(?:const|function)\s+(?:show|open)[A-Z]/.test(indexSource);
   const tag = callable ? `<span class="component-card__tag">${t('functionApi')}</span>` : '';
-  let preview = `<span class="component-card__initial">${escapeHtml(info.title.slice(0, 1))}</span>`;
-  if (canPreview) {
-    const alias = `Gallery${pascalName(component.dirName)}`;
-    imports.push(
-      `import ${alias} from '${depth}/${component.category}/${component.dirName}/${examplePath}'`,
-    );
-    preview = `<${alias} />`;
-  }
+  const preview = examplePath
+    ? `<GalleryPreview><${previewAlias} /></GalleryPreview>`
+    : `<span class="component-card__initial">${escapeHtml(info.title.slice(0, 1))}</span>`;
   return {
     group: component.meta.category,
-    card: `<a class="component-card" href="./${component.slug}">
-  <div class="component-card__preview${canPreview ? '' : ' component-card__preview--empty'}" aria-hidden="true">${canPreview ? `<GalleryPreview>${preview}</GalleryPreview>` : preview}</div>
+    card: `<div class="component-card">
+  <div class="component-card__preview" aria-hidden="true">${preview}</div>
   <div class="component-card__body">
-    <div class="component-card__title">${escapeHtml(info.title)} <code>${escapeHtml(component.meta.name)}</code>${tag}</div>
+    <div class="component-card__title">${escapeHtml(info.title)} <code title="${escapeHtml(component.packageName)}">${escapeHtml(component.meta.name)}</code>${tag}</div>
     <p class="component-card__desc">${escapeHtml(info.description.replace(/`/g, ''))}</p>
   </div>
-</a>`,
+  <a class="component-card__link" href="./${component.slug}" aria-label="${escapeHtml(info.title)}"></a>
+</div>`,
   };
 };
 
-const renderExtraCard = (extra) => `<a class="component-card" href="./${extra.slug}">
+const renderExtraCard = (extra, locale) => `<div class="component-card">
   <div class="component-card__preview" aria-hidden="true"><ExtrasPreview slug="${extra.slug}" /></div>
   <div class="component-card__body">
-    <div class="component-card__title">${escapeHtml(extra.name)}</div>
+    <div class="component-card__title">${escapeHtml(extra.title?.[locale] ?? extra.name)} <code title="${escapeHtml(extra.name)}">${escapeHtml(extra.name)}</code></div>
     <p class="component-card__desc">${escapeHtml(extra.description.replace(/`/g, ''))}</p>
   </div>
-</a>`;
+  <a class="component-card__link" href="./${extra.slug}" aria-label="${escapeHtml(extra.title?.[locale] ?? extra.name)}"></a>
+</div>`;
 
 const renderOverview = async (components, extras, locale) => {
   const t = (key) => text(locale, key);
@@ -643,7 +1037,7 @@ const renderOverview = async (components, extras, locale) => {
     const { group, card } = await renderComponentCard(component, locale, { t, depth, imports });
     addCard(group, card);
   }
-  for (const extra of extras) addCard(extra.group, renderExtraCard(extra));
+  for (const extra of extras) addCard(extra.group, renderExtraCard(extra, locale));
 
   const labelOf = (group) => {
     const extra = EXTRA_GROUPS.find((item) => item.category === group);
@@ -684,26 +1078,11 @@ const writeLocale = async (components, locale, extras = []) => {
   await rm(pagesDir, { recursive: true, force: true });
   await mkdir(pagesDir, { recursive: true });
 
-  const t = (key) => text(locale, key);
   for (const component of components) {
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
   }
 
   await writeFile(join(pagesDir, 'index.md'), await renderOverview(components, extras, locale));
-
-  const readme = locale === 'zh-CN' ? 'README.md' : 'README.en.md';
-  const lines = components.map((component) => {
-    const info = localized(component.meta, locale, component.translations);
-    const repo = `https://github.com/UiloOrg/kit-${component.dirName}`;
-    return `- [${info.title}](${repo}) — \`${component.packageName}\``;
-  });
-  await writeFile(
-    join(root, readme),
-    `# ${t('componentsTitle')}
-
-${lines.join('\n')}
-`,
-  );
 };
 
 const writeMissing = async (components) => {
@@ -760,6 +1139,7 @@ const loadExtras = async () => {
       const pkg = JSON.parse(await read(pkgFile));
       extras.push({
         name: pkg.name,
+        title: pkg.uilo?.titles ?? {},
         slug: pkg.name.replace('@uilo/', ''),
         group: group.category,
         dir,
@@ -779,7 +1159,7 @@ const writeExtras = async (extras) => {
       const body = await read(join(extra.dir, readmeName)).catch(() =>
         read(join(extra.dir, 'README.md')),
       );
-      const page = `---\ntitle: "${extra.name}"\n---\n\n${body.trim()}\n`;
+      const page = `---\ntitle: "${extra.title?.[locale] ?? extra.name}"\n---\n\n${body.trim()}\n`;
       await writeFile(join(pagesDir, `${extra.slug}.md`), page);
     }
   }

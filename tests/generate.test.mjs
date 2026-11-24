@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
 
@@ -68,6 +68,15 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   const docs = join(root, 'docs');
   await writeComponent(component);
   await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await mkdir(join(component, 'gallery'), { recursive: true });
+  await writeFile(
+    join(component, 'gallery', 'GalleryDemo.vue'),
+    '<template><div class="gallery-demo" /></template>\n',
+  );
+  await writeFile(
+    join(component, 'gallery', 'GalleryDemo.en-US.vue'),
+    '<template><div class="gallery-demo" /></template>\n',
+  );
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
@@ -80,6 +89,242 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   const entries = await readdir(component);
   assert.ok(!entries.includes('README.md'));
   assert.ok(!entries.includes('README.en.md'));
-  const overview = await readFile(join(root, 'README.md'), 'utf8');
-  assert.match(overview, /https:\/\/github\.com\/UiloOrg\/kit-demo/);
+  assert.ok(!(await readdir(root)).includes('README.md'));
+  assert.match(await readFile(join(docs, 'components', 'index.md'), 'utf8'), /demo/);
+  const overview = await readFile(join(docs, 'components', 'index.md'), 'utf8');
+  assert.match(overview, /import GalleryPreview from '.+GalleryPreview\.vue'/);
+  assert.match(overview, /<GalleryPreview><GalleryDemo \/><\/GalleryPreview>/);
+  assert.match(overview, /class="component-card__link" href="\.\/demo"/);
+});
+
+test('cross-component exported type aliases link to their docs definition', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const demo = join(root, 'basic', 'demo');
+  const shared = join(root, 'basic', 'shared');
+  const docs = join(root, 'docs');
+  await writeComponent(demo);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await mkdir(join(shared, 'src'), { recursive: true });
+  await mkdir(join(shared, 'examples'), { recursive: true });
+  await writeFile(join(shared, 'package.json'), JSON.stringify({ name: '@uilo/kit-shared' }));
+  await writeFile(
+    join(shared, 'src', 'meta.ts'),
+    `export const meta = {
+  name: 'UShared',
+  category: 'basic',
+  since: '0.1.0',
+  title: '共享',
+  description: '共享类型。',
+} as const;
+`,
+  );
+  await writeFile(
+    join(shared, 'src', 'shared.types.ts'),
+    `export interface Props {
+  /** 值。 */
+  value: string;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+`,
+  );
+  await writeFile(
+    join(shared, 'src', 'index.ts'),
+    "export type { Props as SharedApi } from './shared.types';\n",
+  );
+  await writeFile(join(shared, 'examples', 'BasicDemo.vue'), '<template><div /></template>\n');
+  await writeFile(
+    join(demo, 'src', 'demo.types.ts'),
+    `export interface Props {
+  /** 共享配置。 */
+  shared?: SharedApi;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+`,
+  );
+  await writeFile(
+    join(demo, 'src', 'index.ts'),
+    "export type { SharedApi } from '../../shared/src';\n",
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  assert.match(page, /"SharedApi":".\/shared#props"/);
+});
+
+test('prefixed props interfaces render grouped API', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface LoadingOverlayProps {
+  /** 是否打开。 */
+  open?: boolean;
+}
+
+export interface LoadingBlockProps {
+  /** 文本。 */
+  text?: string;
+}
+
+export interface LoadingEmits {
+  /** 关闭。 */
+  close: [];
+}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  const content = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(content, /### ULoadingOverlay/);
+  assert.match(content, /### ULoadingBlock/);
+  assert.match(content, /`open\?`/);
+  assert.match(content, /`text\?`/);
+  assert.match(content, /`close`/);
+});
+
+test('uilo.examplesOrder controls generated example order', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      uilo: { examplesOrder: ['GeneratedDemo', 'BasicDemo'] },
+    }),
+  );
+  for (const name of ['AdvancedDemo', 'GeneratedDemo']) {
+    await writeFile(join(component, 'examples', `${name}.vue`), '<template><div /></template>\n');
+  }
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const generated = page.indexOf('### GeneratedDemo');
+  const basic = page.indexOf('### 基础用法');
+  const advanced = page.indexOf('### AdvancedDemo');
+  assert.ok(generated >= 0 && basic > generated && advanced > basic);
+});
+
+test('BasicDemo defaults to first without examplesOrder', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'package.json'),
+    JSON.stringify({ name: '@uilo/kit-demo' }),
+  );
+  for (const name of ['AdvancedDemo', 'GeneratedDemo']) {
+    await writeFile(join(component, 'examples', `${name}.vue`), '<template><div /></template>\n');
+  }
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const basic = page.indexOf('### 基础用法');
+  const advanced = page.indexOf('### AdvancedDemo');
+  const generated = page.indexOf('### GeneratedDemo');
+  assert.ok(basic >= 0 && basic < advanced && advanced < generated);
+});
+
+test('scoped slot parameters are serialized for the docs table', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'src', 'demo.types.ts'),
+    `export interface Props {}
+
+export interface Emits {}
+
+export interface Slots {
+  item: (scope: { item: string; index: number }) => unknown;
+}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  assert.match(page, /"name":"item","type":"string"/);
+  assert.match(page, /"name":"index","type":"number"/);
+});
+
+test('referenced complex types are serialized for the docs table', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'src', 'demo.types.ts'),
+    `export interface Option {
+  /** Value. */
+  value: string;
+  /** Label. */
+  label: string;
+}
+
+export interface Props {
+  items?: Option[];
+}
+
+export interface Emits {}
+
+export interface Slots {}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  assert.match(page, /"name":"Option"/);
+  assert.match(page, /<TypesTable :types="types" :type-links="typeLinks" \/>/);
+  assert.match(page, /"Option":"#type-Option"/);
+});
+test('Expose interface renders exposed methods API', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface Props {
+  /** 是否禁用。 */
+  disabled?: boolean;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+
+export interface Expose {
+  /** 提交表单。 */
+  submit(): void;
+}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  const content = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(content, /### 实例方法/);
+  assert.match(content, /`submit`/);
 });

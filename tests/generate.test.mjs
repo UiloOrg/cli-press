@@ -225,10 +225,7 @@ test('BasicDemo defaults to first without examplesOrder', async (t) => {
   const docs = join(root, 'docs');
   await writeComponent(component);
   await mkdir(join(docs, '.vitepress'), { recursive: true });
-  await writeFile(
-    join(component, 'package.json'),
-    JSON.stringify({ name: '@uilo/kit-demo' }),
-  );
+  await writeFile(join(component, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
   for (const name of ['AdvancedDemo', 'GeneratedDemo']) {
     await writeFile(join(component, 'examples', `${name}.vue`), '<template><div /></template>\n');
   }
@@ -266,6 +263,35 @@ export interface Slots {
   const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
   assert.match(page, /"name":"item","type":"string"/);
   assert.match(page, /"name":"index","type":"number"/);
+});
+
+test('union types stay inside one table cell', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface Props {
+  /** 是否禁用。 */
+  disabled?: boolean;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+
+export interface Expose {
+  /** 根元素。 */
+  root: HTMLAnchorElement | null;
+  /** 聚焦。 */
+  focus: () => void;
+}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /HTMLAnchorElement \\\| null/);
 });
 
 test('referenced complex types are serialized for the docs table', async (t) => {

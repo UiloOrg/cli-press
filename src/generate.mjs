@@ -586,11 +586,14 @@ const descriptionOf = (item, locale, translations, prefix) =>
     ? (translations[`${prefix}.${item.name}`] ?? item.descriptionEn ?? item.description)
     : item.description;
 
+/** 单元格内出现 `|` 时转义，避免类型联合把表格拆列。 */
+const tableCell = (value) => String(value).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
 const table = (headers, rows) =>
   [
-    `| ${headers.join(' | ')} |`,
+    `| ${headers.map(tableCell).join(' | ')} |`,
     `| ${headers.map(() => '---').join(' | ')} |`,
-    ...rows.map((row) => `| ${row.join(' | ')} |`),
+    ...rows.map((row) => `| ${row.map(tableCell).join(' | ')} |`),
   ].join('\n');
 
 const apiMarkdown = (component, locale) => {

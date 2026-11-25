@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
 
 const writeComponent = async (dir) => {
-  await mkdir(join(dir, "src"), { recursive: true });
-  await mkdir(join(dir, "src", "i18n"), { recursive: true });
+  await mkdir(join(dir, 'src'), { recursive: true });
+  await mkdir(join(dir, 'src', 'i18n'), { recursive: true });
   await mkdir(join(dir, 'examples'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
   await writeFile(

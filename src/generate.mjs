@@ -42,7 +42,7 @@ const CATEGORY_LABEL = {
 const TEXT = {
   'zh-CN': {
     generated:
-      '自动生成，请修改 `src/*.types.ts`（或组件 `<script>` 块）的 TSDoc 或 `src/meta.ts` 后运行 `pnpm docs:gen`。',
+      '自动生成，请修改组件 `<script>` 块的 TSDoc、`src/i18n/*.json` 文案或 `package.json` 的 `uilo` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
     install: '安装',
@@ -77,7 +77,7 @@ const TEXT = {
   },
   'en-US': {
     generated:
-      'Auto-generated. Edit TSDoc in `src/*.types.ts` (or the component `<script>` block) or `src/meta.ts`, then run `pnpm docs:gen`.',
+      'Auto-generated. Edit TSDoc in the component `<script>` block, copy in `src/i18n/*.json`, or `uilo` in `package.json`, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
     install: 'Install',
@@ -287,7 +287,7 @@ const pascalComponentName = (packageName) => {
 
 /** package.json 回退元数据：名称派生、分类按目录、版本作起始版本。 */
 const metaFromPackage = (pkg, category = '') => ({
-  name: pascalComponentName(pkg.name),
+  name: pkg.uilo?.name ?? pascalComponentName(pkg.name),
   category,
   since: pkg.uilo?.since ?? pkg.version ?? '0.1.0',
   title: pascalComponentName(pkg.name),

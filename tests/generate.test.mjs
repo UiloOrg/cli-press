@@ -173,6 +173,28 @@ defineProps<Props>();
   assert.match(zh, /#### `SubComponents`/);
 });
 
+test('multi-API components use the unified PropsTable per group', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'src', 'UDemo.vue'),
+    '<script lang="ts">\nexport interface UDemoProps {\n  /** 是否禁用。 */\n  disabled?: boolean;\n}\n\nexport interface UOtherProps {\n  /** 子项标题。 */\n  label?: string;\n}\n</script>\n\n<script setup lang="ts">\ndefineProps<UDemoProps>();\n</script>\n\n<template><div /></template>\n',
+  );
+
+  await rm(join(component, 'src', 'demo.types.ts'));
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
+  assert.match(page, /<PropsTable :props="props0"/);
+  assert.match(page, /<PropsTable :props="props1"/);
+  assert.doesNotMatch(page, /\| 属性 \| 类型 \|/);
+});
+
 test('multi-SFC components use the file that exports types', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

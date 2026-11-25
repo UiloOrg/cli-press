@@ -812,7 +812,8 @@ const examplesFor = (component, locale) => {
 const renderPage = (component, locale) => {
   const t = (key) => text(locale, key);
   const { meta, props, events, slots, expose, types, dirName, repo } = component;
-  const multiApi = (component.apiGroups?.length ?? 0) > 1;
+  const apiGroups = component.apiGroups ?? [];
+  const multiApi = apiGroups.length > 1;
   const examples = examplesFor(component, locale);
   const info = localized(meta, locale, component.translations);
   const depth = locale === DEFAULT_LOCALE ? '../../packages' : '../../../packages';
@@ -838,7 +839,7 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
     })
     .join('\n\n');
   const serialize = (items, prefix) =>
-    items
+    (items ?? [])
       .map(
         (item) =>
           `  ${JSON.stringify({
@@ -850,7 +851,7 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
 
   const typeLinks = component.typeLinks ?? {};
   const hasTypeLinks = Object.keys(typeLinks).length > 0;
-  const hasTypeTable = !multiApi && types.length > 0;
+  const hasTypeTable = types.length > 0;
   const typesTable = hasTypeTable
     ? `\n\n<TypesTable :types="types" :type-links="typeLinks" />`
     : '';
@@ -863,6 +864,48 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
   const typeLinksConst = hasTypeLinks
     ? `\nconst typeLinks = ${JSON.stringify(typeLinks)}`
     : '\nconst typeLinks = {}';
+
+  const apiSection = multiApi
+    ? `## ${t('api')}
+
+${apiGroups
+  .map(
+    (group, index) => `### ${group.name}
+
+<PropsTable :props="props${index}" :events="events${index}" :slots="slots${index}" :expose="expose${index}" :type-links="typeLinks" />`,
+  )
+  .join('\n\n')}${typesTable}`
+    : `## ${t('api')}
+
+<PropsTable :props="props" :events="events" :slots="slots" :expose="expose" :type-links="typeLinks" />${typesTable}`;
+
+  const groupConst = (group, index) => `const props${index} = [
+${serialize(group.props, 'props')}
+]
+const events${index} = [
+${serialize(group.events, 'events')}
+]
+const slots${index} = [
+${serialize(group.slots, 'slots')}
+]
+const expose${index} = [
+${serialize(group.expose, 'expose')}
+]`;
+
+  const apiConsts = multiApi
+    ? apiGroups.map((group, index) => groupConst(group, index)).join('\n\n')
+    : `const props = [
+${serialize(props, 'props')}
+]
+const events = [
+${serialize(events, 'events')}
+]
+const slots = [
+${serialize(slots, 'slots')}
+]
+const expose = [
+${serialize(expose, 'expose')}
+]`;
 
   return `---
 title: ${meta.name} ${info.title}
@@ -890,31 +933,14 @@ import { ${meta.name} } from '${component.packageName}';
 
 ${exampleBlocks}
 
-${
-  multiApi
-    ? apiMarkdown(component, locale)
-    : `## ${t('api')}
-
-<PropsTable :props="props" :events="events" :slots="slots" :expose="expose" :type-links="typeLinks" />${typesTable}`
-}
+${apiSection}
 
 <script setup>
 ${exampleImports}
 import ExampleBlock from '${vp}/components/ExampleBlock.vue'
 import PropsTable from '${vp}/components/PropsTable.vue'${typesImport}
 
-const props = [
-${serialize(props, 'props')}
-]
-const events = [
-${serialize(events, 'events')}
-]
-const slots = [
-${serialize(slots, 'slots')}
-]
-const expose = [
-${serialize(expose, 'expose')}
-]${typesConst}${typeLinksConst}
+${apiConsts}${typesConst}${typeLinksConst}
 </script>
 `;
 };

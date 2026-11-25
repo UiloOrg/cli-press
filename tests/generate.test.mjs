@@ -49,7 +49,7 @@ test('standalone README is self-contained and tracked by convention', async (t) 
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
 
-  for (const name of ['README.md', 'README.en.md']) {
+  for (const name of ['README.md', 'README.zh-CN.md']) {
     const content = await readFile(join(root, name), 'utf8');
     assert.match(content, /## 安装|## Install/);
     assert.doesNotMatch(content, /\.\.\/\.\.\/\.\.\/docs/);
@@ -57,16 +57,67 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   assert.match(await readFile(join(root, 'README.md'), 'utf8'), /## API/);
   assert.match(
     await readFile(join(root, 'README.md'), 'utf8'),
-    /简体中文 \| \[English\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.en\.md\)/,
+    /English \| \[简体中文\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.zh-CN\.md\)/,
   );
   assert.match(
-    await readFile(join(root, 'README.en.md'), 'utf8'),
-    /\[简体中文\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.md\) \| English/,
+    await readFile(join(root, 'README.zh-CN.md'), 'utf8'),
+    /\[English\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\/blob\/main\/README\.md\) \| 简体中文/,
   );
   assert.match(
     await readFile(join(root, 'README.md'), 'utf8'),
     /\[UiloOrg\/kit-demo\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\)/,
   );
+});
+
+test('meta.json at the package root is used when meta.ts is absent', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await rm(join(root, 'src', 'meta.ts'));
+  await writeFile(
+    join(root, 'meta.json'),
+    JSON.stringify(
+      {
+        name: 'UDemo',
+        category: 'basic',
+        since: '0.1.0',
+        title: '演示',
+        description: '来自 meta.json 的描述。',
+      },
+      null,
+      2,
+    ),
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /来自 meta.json 的描述/);
+});
+
+test('package.json is the last meta fallback', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await rm(join(root, 'src', 'meta.ts'));
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const readme = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(readme, /# UDemo UDemo/);
+});
+
+test('--meta points to an explicit metadata file', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'source-meta.json'),
+    JSON.stringify({ name: 'UDemo', title: '自定义', description: '显式指定的元数据。' }),
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone', '--meta', 'source-meta.json']);
+
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /显式指定的元数据/);
 });
 
 test('types declared in the SFC script block are read', async (t) => {
@@ -104,11 +155,12 @@ defineProps<Props>();
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
 
-  const readme = await readFile(join(root, 'README.md'), 'utf8');
-  assert.match(readme, /`disabled\?`/);
-  assert.match(readme, /是否禁用/);
-  assert.match(readme, /### 类型定义/);
-  assert.match(readme, /#### `SubComponents`/);
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(en, /`disabled\?`/);
+  assert.match(zh, /是否禁用/);
+  assert.match(zh, /### 类型定义/);
+  assert.match(zh, /#### `SubComponents`/);
 });
 
 test('aggregate mode writes site pages but never component README', async (t) => {
@@ -138,7 +190,7 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   );
   const entries = await readdir(component);
   assert.ok(!entries.includes('README.md'));
-  assert.ok(!entries.includes('README.en.md'));
+  assert.ok(!entries.includes('README.zh-CN.md'));
   assert.ok(!(await readdir(root)).includes('README.md'));
   assert.match(await readFile(join(docs, 'components', 'index.md'), 'utf8'), /demo/);
   const overview = await readFile(join(docs, 'components', 'index.md'), 'utf8');
@@ -205,7 +257,7 @@ export interface Slots {}
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
-  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   assert.match(page, /"SharedApi":".\/shared#props"/);
 });
 
@@ -261,7 +313,7 @@ test('uilo.examplesOrder controls generated example order', async (t) => {
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
-  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   const generated = page.indexOf('### GeneratedDemo');
   const basic = page.indexOf('### 基础用法');
   const advanced = page.indexOf('### AdvancedDemo');
@@ -282,7 +334,7 @@ test('BasicDemo defaults to first without examplesOrder', async (t) => {
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
-  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   const basic = page.indexOf('### 基础用法');
   const advanced = page.indexOf('### AdvancedDemo');
   const generated = page.indexOf('### GeneratedDemo');
@@ -310,7 +362,7 @@ export interface Slots {
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
-  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   assert.match(page, /"name":"item","type":"string"/);
   assert.match(page, /"name":"index","type":"number"/);
 });
@@ -372,7 +424,7 @@ export interface Slots {}
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
-  const page = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   assert.match(page, /"name":"Option"/);
   assert.match(page, /<TypesTable :types="types" :type-links="typeLinks" \/>/);
   assert.match(page, /"Option":"#type-Option"/);
@@ -400,7 +452,7 @@ export interface Expose {
   );
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
-  const content = await readFile(join(root, 'README.md'), 'utf8');
+  const content = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
   assert.match(content, /### 实例方法/);
   assert.match(content, /`submit`/);
 });

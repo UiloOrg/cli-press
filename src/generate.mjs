@@ -11,6 +11,8 @@ const option = (name) => {
   return index >= 0 ? process.argv[index + 1] : '';
 };
 const standalone = process.argv.includes('--standalone');
+const explicitMetaPath = option('--meta');
+const componentOption = option('--component');
 const root = resolve(option('--root') || process.cwd());
 const docsDir = resolve(option('--docs') || join(root, '..', 'docs'));
 const COMPONENT_CATEGORIES = [
@@ -22,8 +24,10 @@ const COMPONENT_CATEGORIES = [
   'overlay',
   'data',
 ];
-const LOCALES = ['zh-CN', 'en-US'];
-const DEFAULT_LOCALE = 'zh-CN';
+const SOURCE_LOCALE = 'zh-CN';
+const DEFAULT_LOCALE = 'en-US';
+const LOCALES = ['en-US', 'zh-CN'];
+const README_NAMES = { 'en-US': 'README.md', 'zh-CN': 'README.zh-CN.md' };
 
 const CATEGORY_LABEL = {
   basic: { 'zh-CN': '基础', 'en-US': 'Basic' },
@@ -273,8 +277,49 @@ const parseMeta = (text) => {
   return result;
 };
 
+const pascalComponentName = (packageName) => {
+  const base = String(packageName)
+    .replace(/^@[^/]+\//, '')
+    .replace(/^kit-/, '');
+  const pascal = base.replace(/(^|[-_])([a-z0-9])/g, (_, __, char) => char.toUpperCase());
+  return /^U[A-Z]/.test(pascal) ? pascal : `U${pascal}`;
+};
+
+/** package.json 回退元数据：名称派生、分类按目录、版本作起始版本。 */
+const metaFromPackage = (pkg, category = '') => ({
+  name: pascalComponentName(pkg.name),
+  category,
+  since: pkg.uilo?.since ?? pkg.version ?? '0.1.0',
+  title: pkg.uilo?.titles?.[SOURCE_LOCALE] ?? pascalComponentName(pkg.name),
+  description: pkg.description ?? '',
+});
+
+const normalizeMeta = (value, category = '') => ({
+  name: value.name ?? '',
+  category: value.category ?? category,
+  since: value.since ?? '0.1.0',
+  title: value.title ?? value.name ?? '',
+  description: value.description ?? '',
+});
+
+const loadMeta = async (dir, category, explicitPath) => {
+  const jsonMeta = async (file) => normalizeMeta(JSON.parse(await read(file)), category);
+  if (explicitPath) {
+    const file = resolve(dir, explicitPath);
+    if (file.endsWith('.json')) return jsonMeta(file);
+    return parseMeta(await read(file));
+  }
+  const tsText = await read(join(dir, 'src', 'meta.ts')).catch(() => null);
+  if (tsText) return normalizeMeta(parseMeta(tsText), category);
+  const rootJson = await read(join(dir, 'meta.json')).catch(() => null);
+  if (rootJson) return jsonMeta(join(dir, 'meta.json'));
+  const pkgText = await read(join(dir, 'package.json')).catch(() => null);
+  if (pkgText) return metaFromPackage(JSON.parse(pkgText), category);
+  return undefined;
+};
+
 const sourceMeta = (meta) => {
-  const zh = meta.i18n?.[DEFAULT_LOCALE];
+  const zh = meta.i18n?.[SOURCE_LOCALE];
   return {
     title: zh?.title ?? meta.title ?? meta.name,
     description: zh?.description ?? meta.description ?? '',
@@ -283,7 +328,7 @@ const sourceMeta = (meta) => {
 
 const localized = (meta, locale, translations = {}) => {
   const source = sourceMeta(meta);
-  if (locale === DEFAULT_LOCALE) return source;
+  if (locale === SOURCE_LOCALE) return source;
   const builtin = meta.i18n?.['en-US'];
   return {
     title: translations['meta.title'] ?? builtin?.title ?? source.title,
@@ -541,13 +586,8 @@ const loadTypeSource = async (dir) => {
 const loadComponent = async (dir, category = '') => {
   const dirName = dir.split('/').pop();
   const pkg = JSON.parse(await read(join(dir, 'package.json')));
-  let metaText;
-  try {
-    metaText = await read(join(dir, 'src', 'meta.ts'));
-  } catch {
-    return undefined;
-  }
-  const meta = parseMeta(metaText);
+  const meta = await loadMeta(dir, category, explicitMetaPath).catch(() => undefined);
+  if (!meta) return undefined;
   const typeSource = await loadTypeSource(dir);
   if (!typeSource) return undefined;
   const source = parseSource(typeSource.file, typeSource.text);
@@ -750,7 +790,7 @@ const exampleTitle = (example, locale, translations = {}) =>
 
 const examplesFor = (component, locale) => {
   const order =
-    locale === DEFAULT_LOCALE ? ['zh-CN', 'default', 'en-US'] : ['en-US', 'default', 'zh-CN'];
+    locale === SOURCE_LOCALE ? ['zh-CN', 'default', 'en-US'] : ['en-US', 'default', 'zh-CN'];
   return component.examples
     .map((example) => {
       const file = order.map((key) => example.files[key]).find(Boolean);
@@ -765,8 +805,8 @@ const renderPage = (component, locale) => {
   const multiApi = (component.apiGroups?.length ?? 0) > 1;
   const examples = examplesFor(component, locale);
   const info = localized(meta, locale, component.translations);
-  const depth = locale === 'zh-CN' ? '../../packages' : '../../../packages';
-  const vp = locale === 'zh-CN' ? '../.vitepress' : '../../.vitepress';
+  const depth = locale === DEFAULT_LOCALE ? '../../packages' : '../../../packages';
+  const vp = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
   const exampleImports = examples
     .map(
       (
@@ -887,17 +927,17 @@ const readmeExampleLines = (component, locale) => {
 };
 
 const README_LANGUAGES = {
-  'zh-CN': { current: '简体中文', alternate: 'English', alternateFile: 'README.en.md' },
-  'en-US': { current: 'English', alternate: '简体中文', alternateFile: 'README.md' },
+  'en-US': { current: 'English', alternate: '简体中文', alternateFile: 'README.zh-CN.md' },
+  'zh-CN': { current: '简体中文', alternate: 'English', alternateFile: 'README.md' },
 };
 
 /** README 语言切换：GitHub 与 npm 都能用的绝对仓库链接。 */
 const readmeLanguageSwitch = (locale, repo) => {
   const entry = README_LANGUAGES[locale] ?? README_LANGUAGES[DEFAULT_LOCALE];
   const alternate = `[${entry.alternate}](${repo}/blob/main/${entry.alternateFile})`;
-  return locale === DEFAULT_LOCALE
-    ? `${entry.current} | ${alternate}`
-    : `${alternate} | ${entry.current}`;
+  return locale === SOURCE_LOCALE
+    ? `${alternate} | ${entry.current}`
+    : `${entry.current} | ${alternate}`;
 };
 
 const renderReadme = (component, locale) => {
@@ -942,7 +982,7 @@ ${apiMarkdown(component, locale)}
 };
 
 const sidebarFor = (components, locale, extras = []) => {
-  const base = locale === DEFAULT_LOCALE ? '/components' : '/en/components';
+  const base = locale === DEFAULT_LOCALE ? '/components' : '/zh-CN/components';
   const categories = new Map();
   for (const component of components) {
     const info = localized(component.meta, locale, component.translations);
@@ -967,10 +1007,10 @@ const sidebarFor = (components, locale, extras = []) => {
     if (items.length) groups.push({ text: group.label[locale], items });
   }
   const overview = {
-    text: locale === DEFAULT_LOCALE ? '概览' : 'Overview',
+    text: locale === SOURCE_LOCALE ? '概览' : 'Overview',
     items: [
       {
-        text: locale === DEFAULT_LOCALE ? '组件总览' : 'All components',
+        text: locale === SOURCE_LOCALE ? '组件总览' : 'All components',
         link: `${base}/`,
       },
     ],
@@ -981,7 +1021,7 @@ const sidebarFor = (components, locale, extras = []) => {
 const loadComponents = async () => {
   const components = [];
   if (standalone) {
-    const component = await loadComponent(root);
+    const component = await loadComponent(root, '', explicitMetaPath);
     if (component) components.push(component);
   } else {
     for (const category of COMPONENT_CATEGORIES) {
@@ -996,7 +1036,11 @@ const loadComponents = async () => {
         .map((entry) => entry.name)
         .sort();
       for (const dir of dirs) {
-        const component = await loadComponent(join(root, category, dir), category);
+        const component = await loadComponent(
+          join(root, category, dir),
+          category,
+          componentOption ? explicitMetaPath : '',
+        );
         if (component) components.push(component);
       }
     }
@@ -1023,7 +1067,7 @@ const pascalName = (value) =>
 const renderComponentCard = async (component, locale, context) => {
   const { t, depth, imports } = context;
   const info = localized(component.meta, locale, component.translations);
-  const galleryName = locale === DEFAULT_LOCALE ? 'GalleryDemo.vue' : 'GalleryDemo.en-US.vue';
+  const galleryName = locale === SOURCE_LOCALE ? 'GalleryDemo.vue' : 'GalleryDemo.en-US.vue';
   const galleryFile = join(root, component.category, component.dirName, 'gallery', galleryName);
   const hasGallery = await access(galleryFile)
     .then(() => true)
@@ -1124,7 +1168,7 @@ ${imports.join('\n')}
 
 const writeLocale = async (components, locale, extras = []) => {
   const pagesDir =
-    locale === 'zh-CN' ? join(docsDir, 'components') : join(docsDir, 'en', 'components');
+    locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
   await rm(pagesDir, { recursive: true, force: true });
   await mkdir(pagesDir, { recursive: true });
 
@@ -1148,7 +1192,7 @@ const writeMissing = async (components) => {
       ...component.slots.map((item) => [`slots.${item.name}`, item.description]),
       ...component.examples.map((example) => [
         `examples.${example.key}`,
-        EXAMPLE_TITLES[example.key]?.[DEFAULT_LOCALE] ?? example.key,
+        EXAMPLE_TITLES[example.key]?.[SOURCE_LOCALE] ?? example.key,
       ]),
     ];
     const pending = entries
@@ -1203,8 +1247,8 @@ const loadExtras = async () => {
 const writeExtras = async (extras) => {
   for (const locale of LOCALES) {
     const pagesDir =
-      locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, 'en', 'components');
-    const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
+      locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
+    const readmeName = README_NAMES[locale] ?? 'README.md';
     for (const extra of extras) {
       const body = await read(join(extra.dir, readmeName)).catch(() =>
         read(join(extra.dir, 'README.md')),
@@ -1231,7 +1275,7 @@ const writeSidebar = async (components, extras) => {
 
 const formatReadme = (dir) => {
   try {
-    execFileSync('pnpm', ['exec', 'prettier', '--write', 'README.md', 'README.en.md'], {
+    execFileSync('pnpm', ['exec', 'prettier', '--write', 'README.md', 'README.zh-CN.md'], {
       cwd: dir,
       stdio: 'ignore',
       timeout: 60_000,
@@ -1243,12 +1287,12 @@ const formatReadme = (dir) => {
 
 const main = async () => {
   const components = await loadComponents();
-  const componentName = option('--component');
+  const componentName = componentOption;
   if (standalone) {
     const component = components[0];
     if (!component) throw new Error('[docs] 未找到组件');
     for (const locale of LOCALES) {
-      const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
+      const readmeName = README_NAMES[locale] ?? 'README.md';
       await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
     }
     formatReadme(component.dir);
@@ -1264,12 +1308,15 @@ const main = async () => {
     );
     if (!component) throw new Error(`[docs] 未找到组件：${componentName}`);
     for (const locale of LOCALES) {
-      const readmeName = locale === DEFAULT_LOCALE ? 'README.md' : 'README.en.md';
+      const readmeName = README_NAMES[locale] ?? 'README.md';
       await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
     }
     formatReadme(component.dir);
     console.log(`[docs] 生成 ${component.packageName} 的 README`);
     return;
+  }
+  if (explicitMetaPath && !componentName) {
+    throw new Error('[docs] --meta 只能与 --component 或 --standalone 一起使用');
   }
   const extras = await loadExtras();
   for (const locale of LOCALES) await writeLocale(components, locale, extras);

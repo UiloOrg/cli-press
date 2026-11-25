@@ -574,7 +574,7 @@ const resolveTypes = (component, index, components = []) => {
   return { types: result, links };
 };
 
-const loadTypeSource = async (dir) => {
+const loadTypeSource = async (dir, preferredVue = '') => {
   const srcDir = join(dir, 'src');
   const files = await readdir(srcDir);
   const typesFile = files.find((file) => file.endsWith('.types.ts'));
@@ -582,11 +582,15 @@ const loadTypeSource = async (dir) => {
     const file = join(srcDir, typesFile);
     return { file, text: await read(file) };
   }
-  const vueFile = files.find((file) => /^U.+\.vue$/.test(file));
-  if (!vueFile) return undefined;
-  const file = join(srcDir, vueFile);
-  const text = sfcScriptSource(await read(file));
-  return text.trim() ? { file: `${file}.ts`, text } : undefined;
+  const candidates = [];
+  for (const file of files.filter((entry) => /^U.+\.vue$/.test(entry))) {
+    const path = join(srcDir, file);
+    const text = sfcScriptSource(await read(path));
+    if (/export\s+(?:interface|type)\s+\w+/.test(text)) candidates.push({ file, path, text });
+  }
+  if (!candidates.length) return undefined;
+  const chosen = candidates.find((item) => item.file === `${preferredVue}.vue`) ?? candidates[0];
+  return { file: `${chosen.path}.ts`, text: chosen.text };
 };
 
 const loadComponent = async (dir, category = '') => {
@@ -594,7 +598,7 @@ const loadComponent = async (dir, category = '') => {
   const pkg = JSON.parse(await read(join(dir, 'package.json')));
   const meta = await loadMeta(dir, category, explicitMetaPath).catch(() => undefined);
   if (!meta) return undefined;
-  const typeSource = await loadTypeSource(dir);
+  const typeSource = await loadTypeSource(dir, meta.name);
   if (!typeSource) return undefined;
   const source = parseSource(typeSource.file, typeSource.text);
   const examplesDir = join(dir, 'examples');

@@ -173,6 +173,26 @@ defineProps<Props>();
   assert.match(zh, /#### `SubComponents`/);
 });
 
+test('multi-SFC components use the file that exports types', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await rm(join(root, 'src', 'meta.ts'));
+  await writeFile(
+    join(root, 'src', 'UAlpha.vue'),
+    '<script setup lang="ts">\nconst hint = 1;\n</script>\n\n<template><i>{{ hint }}</i></template>\n',
+  );
+  await writeFile(
+    join(root, 'src', 'UDemo.vue'),
+    '<script lang="ts">\nexport interface Props {\n  /** 是否禁用。 */\n  disabled?: boolean;\n}\n</script>\n\n<script setup lang="ts">\ndefineProps<Props>();\n</script>\n\n<template><div /></template>\n',
+  );
+  await rm(join(root, 'src', 'demo.types.ts'));
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /`disabled\?`/);
+});
+
 test('aggregate mode writes site pages but never component README', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

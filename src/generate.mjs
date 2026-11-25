@@ -2,7 +2,7 @@
 /* eslint-disable max-lines-per-function, max-depth */
 import { execFileSync } from 'node:child_process';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import ts from 'typescript';
 
@@ -290,8 +290,8 @@ const metaFromPackage = (pkg, category = '') => ({
   name: pascalComponentName(pkg.name),
   category,
   since: pkg.uilo?.since ?? pkg.version ?? '0.1.0',
-  title: pkg.uilo?.titles?.[SOURCE_LOCALE] ?? pascalComponentName(pkg.name),
-  description: pkg.description ?? '',
+  title: pascalComponentName(pkg.name),
+  description: '',
 });
 
 const normalizeMeta = (value, category = '') => ({
@@ -314,20 +314,26 @@ const loadMeta = async (dir, category, explicitPath) => {
   const rootJson = await read(join(dir, 'meta.json')).catch(() => null);
   if (rootJson) return jsonMeta(join(dir, 'meta.json'));
   const pkgText = await read(join(dir, 'package.json')).catch(() => null);
-  if (pkgText) return metaFromPackage(JSON.parse(pkgText), category);
+  if (pkgText) {
+    const inferred =
+      category ||
+      (COMPONENT_CATEGORIES.includes(basename(dirname(dir))) ? basename(dirname(dir)) : '');
+    return metaFromPackage(JSON.parse(pkgText), inferred);
+  }
   return undefined;
 };
 
-const sourceMeta = (meta) => {
+const sourceMeta = (meta, translations = {}) => {
   const zh = meta.i18n?.[SOURCE_LOCALE];
   return {
-    title: zh?.title ?? meta.title ?? meta.name,
-    description: zh?.description ?? meta.description ?? '',
+    title: translations['zh-CN.meta.title'] ?? zh?.title ?? meta.title ?? meta.name,
+    description:
+      translations['zh-CN.meta.description'] ?? zh?.description ?? meta.description ?? '',
   };
 };
 
 const localized = (meta, locale, translations = {}) => {
-  const source = sourceMeta(meta);
+  const source = sourceMeta(meta, translations);
   if (locale === SOURCE_LOCALE) return source;
   const builtin = meta.i18n?.['en-US'];
   return {
@@ -1183,7 +1189,7 @@ const writeMissing = async (components) => {
   const missing = [];
   for (const component of components) {
     const translations = component.translations;
-    const info = sourceMeta(component.meta);
+    const info = sourceMeta(component.meta, component.translations);
     const entries = [
       ['meta.title', info.title],
       ['meta.description', info.description],

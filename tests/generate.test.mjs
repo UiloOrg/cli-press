@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
 
 const writeComponent = async (dir) => {
-  await mkdir(join(dir, 'src'), { recursive: true });
+  await mkdir(join(dir, "src"), { recursive: true });
+  await mkdir(join(dir, "src", "i18n"), { recursive: true });
   await mkdir(join(dir, 'examples'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
   await writeFile(
@@ -99,11 +100,20 @@ test('package.json is the last meta fallback', async (t) => {
   t.after(() => rm(root, { recursive: true, force: true }));
   await writeComponent(root);
   await rm(join(root, 'src', 'meta.ts'));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: '@uilo/kit-demo', uilo: { since: '0.2.0' } }),
+  );
+  await writeFile(
+    join(root, 'src', 'i18n', 'zh-CN.json'),
+    JSON.stringify({ 'meta.title': '演示', 'meta.description': '来自中文词条的描述。' }),
+  );
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
 
-  const readme = await readFile(join(root, 'README.md'), 'utf8');
-  assert.match(readme, /# UDemo UDemo/);
+  const readme = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(readme, /# UDemo 演示/);
+  assert.match(readme, /来自中文词条的描述/);
 });
 
 test('--meta points to an explicit metadata file', async (t) => {

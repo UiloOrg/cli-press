@@ -589,8 +589,15 @@ const loadTypeSource = async (dir, preferredVue = '') => {
     if (/export\s+(?:interface|type)\s+\w+/.test(text)) candidates.push({ file, path, text });
   }
   if (!candidates.length) return undefined;
-  const chosen = candidates.find((item) => item.file === `${preferredVue}.vue`) ?? candidates[0];
-  return { file: `${chosen.path}.ts`, text: chosen.text };
+  // 类型按组件分散在各 SFC 时合并解析，保证多组件包的 API 分组完整。
+  candidates.sort((a, b) => {
+    const preferred = `${preferredVue}.vue`;
+    if (a.file === preferred) return -1;
+    if (b.file === preferred) return 1;
+    return a.file.localeCompare(b.file);
+  });
+  const text = candidates.map((item) => item.text).join('\n');
+  return { file: join(srcDir, '__types__.ts'), text };
 };
 
 const loadComponent = async (dir, category = '') => {

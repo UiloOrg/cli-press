@@ -508,3 +508,21 @@ export interface Expose {
   assert.match(content, /### 实例方法/);
   assert.match(content, /`submit`/);
 });
+
+test('uilo.flushExamples marks generated example blocks as flush', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'package.json'),
+    JSON.stringify({ name: '@uilo/kit-demo', uilo: { flushExamples: true } }),
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
+  assert.match(page, /<ExampleBlock[^>]* flush>/);
+});

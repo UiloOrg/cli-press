@@ -664,6 +664,7 @@ const loadComponent = async (dir, category = '') => {
     examples,
     exampleSources,
     translations,
+    flushExamples: pkg.uilo?.flushExamples === true,
     slug: slugOf(meta.name ?? pkg.name),
   };
 };
@@ -840,7 +841,8 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
         examples.length > 1
           ? `### ${exampleTitle({ key }, locale, component.translations)}\n\n`
           : '';
-      return `${heading}<ExampleBlock :source="example${index + 1}Source" component="${dirName}" example="${key}">
+      const flush = component.flushExamples ? ' flush' : '';
+      return `${heading}<ExampleBlock :source="example${index + 1}Source" component="${dirName}" example="${key}"${flush}>
   <Example${index + 1} />
 </ExampleBlock>`;
     })

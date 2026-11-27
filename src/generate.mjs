@@ -45,6 +45,7 @@ const TEXT = {
       '自动生成，请修改组件 `<script>` 块的 TSDoc、`src/i18n/*.json` 文案或 `package.json` 的 `uilo` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
+    docs: '文档',
     install: '安装',
     usage: '使用',
     api: 'API',
@@ -80,6 +81,7 @@ const TEXT = {
       'Auto-generated. Edit TSDoc in the component `<script>` block, copy in `src/i18n/*.json`, or `uilo` in `package.json`, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
+    docs: 'Documentation',
     install: 'Install',
     usage: 'Usage',
     api: 'API',
@@ -191,6 +193,7 @@ const interfaceMembers = (node, withParams = false) =>
             type: member.type?.getText() ?? 'unknown',
             required: !member.questionToken,
             default: doc.tags.default ?? '',
+            defaultEn: doc.tags.defaultEn ?? '',
             description: doc.description,
             descriptionEn: doc.en,
             ...(params.length ? { params } : {}),
@@ -710,7 +713,7 @@ const apiMarkdown = (component, locale) => {
           group.props.map((item) => [
             `\`${item.name}${item.required ? '' : '?'}\``,
             `\`${item.type}\``,
-            `\`${item.default || '—'}\``,
+            `\`${(locale === 'en-US' ? item.defaultEn || item.default : item.default) || '—'}\``,
             descriptionOf(item, locale, component.translations, 'props') || '—',
           ]),
         ),
@@ -788,7 +791,7 @@ const apiMarkdown = (component, locale) => {
               return [
                 `\`${member.name}${member.required ? '' : '?'}\``,
                 `\`${member.type}\``,
-                `\`${member.default || '—'}\``,
+                `\`${(locale === 'en-US' ? member.defaultEn || member.default : member.default) || '—'}\``,
                 memberDescription || '—',
               ];
             }),
@@ -954,21 +957,27 @@ ${apiConsts}${typesConst}${typeLinksConst}
 `;
 };
 
-const readmeUsage = (component, locale) => {
-  const first = examplesFor(component, locale)[0];
-  if (!first) return text(locale, 'noExample');
-  const source = first.source.replaceAll("from '../src'", `from '${component.packageName}'`).trim();
-  return `\`\`\`vue\n${source}\n\`\`\``;
-};
+const README_DOCS_BASE = (process.env.UILO_DOCS_URL ?? 'https://uilo.dev').replace(/\/+$/, '');
 
-const readmeExampleLines = (component, locale) => {
-  const separator = locale === 'en-US' ? ': ' : '：';
-  return examplesFor(component, locale)
-    .map(
-      (example) =>
-        `- \`${example.file}\`${separator}${exampleTitle(example, locale, component.translations)}`,
-    )
-    .join('\n');
+const readmeDocsUrl = (locale, slug) =>
+  `${README_DOCS_BASE}${locale === SOURCE_LOCALE ? '/zh-CN' : ''}/components/${slug}`;
+
+const readmeUsage = (component) =>
+  `\`\`\`ts\nimport { ${component.meta.name} } from '${component.packageName}';\n\`\`\``;
+
+const readmeExamples = (component, locale) => {
+  const examples = examplesFor(component, locale);
+  if (examples.length === 0) return text(locale, 'noExample');
+  return examples
+    .map(({ key, source }) => {
+      const heading =
+        examples.length > 1
+          ? `### ${exampleTitle({ key }, locale, component.translations)}\n\n`
+          : '';
+      const code = source.replaceAll("from '../src'", `from '${component.packageName}'`).trim();
+      return `${heading}\`\`\`vue\n${code}\n\`\`\``;
+    })
+    .join('\n\n');
 };
 
 const README_LANGUAGES = {
@@ -990,8 +999,9 @@ const renderReadme = (component, locale) => {
   const { meta, packageName, repo } = component;
   const repoLabel = repo.replace('https://github.com/', '');
   const info = localized(meta, locale, component.translations);
-  const usage = readmeUsage(component, locale);
-  const exampleLines = readmeExampleLines(component, locale);
+  const usage = readmeUsage(component);
+  const exampleBody = readmeExamples(component, locale);
+  const docsUrl = readmeDocsUrl(locale, component.slug);
   const category = CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category;
   const since = meta.since ?? '0.1.0';
   const title = `# ${meta.name} ${info.title}`;
@@ -1007,6 +1017,7 @@ ${info.description}
 - ${t('category')}：${category}
 - ${t('since')}：${since}
 - ${t('repo')}：[${repoLabel}](${repo})
+- ${t('docs')}：[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})
 
 ## ${t('install')}
 
@@ -1020,7 +1031,7 @@ ${usage}
 
 ## ${t('examples')}
 
-${exampleLines}
+${exampleBody}
 
 ${apiMarkdown(component, locale)}
 `;
@@ -1295,10 +1306,12 @@ const writeExtras = async (extras) => {
       locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
     const readmeName = README_NAMES[locale] ?? 'README.md';
     for (const extra of extras) {
-      const body = await read(join(extra.dir, readmeName)).catch(() =>
-        read(join(extra.dir, 'README.md')),
-      );
-      const page = `---\ntitle: "${extra.title?.[locale] ?? extra.name}"\n---\n\n${body.trim()}\n`;
+      const body = (
+        await read(join(extra.dir, readmeName)).catch(() => read(join(extra.dir, 'README.md')))
+      )
+        .replace(/^- (?:Documentation|文档)[:：].*\n/m, '')
+        .trim();
+      const page = `---\ntitle: "${extra.title?.[locale] ?? extra.name}"\n---\n\n${body}\n`;
       await writeFile(join(pagesDir, `${extra.slug}.md`), page);
     }
   }

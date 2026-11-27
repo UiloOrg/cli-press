@@ -39,6 +39,10 @@ export interface Slots {}
 `,
   );
   await writeFile(join(dir, 'examples', 'BasicDemo.vue'), '<template><div /></template>\n');
+  await writeFile(
+    join(dir, 'examples', 'AdvancedDemo.vue'),
+    '<template><div data-demo="advanced" /></template>\n',
+  );
 };
 
 const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-docs-'));
@@ -67,6 +71,26 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   assert.match(
     await readFile(join(root, 'README.md'), 'utf8'),
     /\[UiloOrg\/kit-demo\]\(https:\/\/github\.com\/UiloOrg\/kit-demo\)/,
+  );
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(en, /https:\/\/uilo\.dev\/components\/demo/);
+  assert.match(en, /### AdvancedDemo/);
+  assert.match(en, /data-demo="advanced"/);
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /https:\/\/uilo\.dev\/zh-CN\/components\/demo/);
+  assert.match(zh, /data-demo="advanced"/);
+});
+
+test('README docs base URL can be overridden', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  execFileSync('node', [generate, '--root', root, '--standalone'], {
+    env: { ...process.env, UILO_DOCS_URL: 'https://docs.example.test/' },
+  });
+  assert.match(
+    await readFile(join(root, 'README.md'), 'utf8'),
+    /https:\/\/docs\.example\.test\/components\/demo/,
   );
 });
 
@@ -525,4 +549,34 @@ test('uilo.flushExamples marks generated example blocks as flush', async (t) => 
 
   const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
   assert.match(page, /<ExampleBlock[^>]* flush>/);
+});
+
+test('@defaultEn localizes README default values', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface Props {
+  /**
+   * 关闭按钮文案。
+   * @default 内置“关闭”（随 locale）
+   * @defaultEn Built-in "Close" (locale-aware)
+   */
+  closeLabel?: string;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+`,
+  );
+  await writeFile(join(root, 'src', 'i18n', 'en-US.json'), '{}\n');
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  assert.match(
+    await readFile(join(root, 'README.md'), 'utf8'),
+    /Built-in "Close" \(locale-aware\)/,
+  );
+  assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /内置“关闭”（随 locale）/);
 });

@@ -239,6 +239,24 @@ test('multi-SFC components use the file that exports types', async (t) => {
   assert.match(await readFile(join(root, 'README.md'), 'utf8'), /`disabled\?`/);
 });
 
+const assertThemePage = (themePage) => {
+  assert.match(themePage, /title: (定制主题|Theme customization)/);
+  assert.match(themePage, /outline: \[2, 3\]/);
+  assert.match(themePage, /## (设计变量（Tokens）|Design tokens)/);
+  assert.match(themePage, /```css\n--uilo-color-action-primary/);
+  assert.match(themePage, /```ts\nimport \{ setTokens \}/);
+  assert.match(themePage, /<ThemeCustomizerPage>/);
+  assert.match(themePage, /import ThemeCustomizerPage from '.+ThemeCustomizerPage\.vue'/);
+  assert.match(themePage, /<GalleryPreview><GalleryDemo \/><\/GalleryPreview>/);
+};
+
+const assertThemeSidebar = (sidebar) => {
+  assert.ok(sidebar['en-US'][0].items.some((item) => item.link === '/components/theme-customize'));
+  assert.ok(
+    sidebar['zh-CN'][0].items.some((item) => item.link === '/zh-CN/components/theme-customize'),
+  );
+};
+
 test('aggregate mode writes site pages but never component README', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -273,6 +291,8 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   assert.match(overview, /import GalleryPreview from '.+GalleryPreview\.vue'/);
   assert.match(overview, /<GalleryPreview><GalleryDemo \/><\/GalleryPreview>/);
   assert.match(overview, /class="component-card__link" href="\.\/demo"/);
+  assertThemePage(await readFile(join(docs, 'components', 'theme-customize.md'), 'utf8'));
+  assertThemeSidebar(JSON.parse(await readFile(join(docs, '.vitepress', 'sidebar.json'), 'utf8')));
 });
 
 test('cross-component exported type aliases link to their docs definition', async (t) => {

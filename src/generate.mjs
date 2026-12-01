@@ -114,10 +114,183 @@ const TEXT = {
   },
 };
 
+const THEME_DOCS = {
+  'zh-CN': {
+    title: '定制主题',
+    lead: '实时调整设计变量，导出为 JSON 后可在应用中复用。',
+    overview: '组件总览',
+    sections: [
+      {
+        title: '设计变量（Tokens）',
+        body: 'Uilo 的视觉由 CSS 变量 `--uilo-*` 驱动，分为 Primitive、Semantic、Component 三层。组件只消费 Semantic 与 Component，Primitive 不直接出现在组件样式中；新增变量必须在 `tokens.css` 声明，并同时补浅色与深色映射。',
+        code: [{ lang: 'css', text: '--uilo-color-action-primary: var(--uilo-color-brand-600);' }],
+        note: '命名统一为 `--uilo-类别-角色`；颜色使用 OKLCH，语义层只引用 primitive。',
+      },
+      {
+        title: '引入与使用',
+        body: '在应用入口引入一次 `@uilo/kit-tokens/style.css`；组件与页面只消费变量，不硬编码颜色、间距、字号。',
+        code: [
+          {
+            lang: 'css',
+            text: '.panel {\n  padding: var(--uilo-space-4);\n  color: var(--uilo-color-text-primary);\n  background: var(--uilo-color-bg-surface);\n  border-radius: var(--uilo-radius-lg);\n}',
+          },
+        ],
+      },
+      {
+        title: '深浅色',
+        body: '通过 `setTheme` 切换系统、浅色或深色，传入 `persistKey` 可记住用户选择；`system` 模式会监听系统变化。',
+        code: [
+          {
+            lang: 'ts',
+            text: "import { setTheme } from '@uilo/kit-tokens';\n\nconst dispose = setTheme('system', { persistKey: 'uilo-theme' });\nsetTheme('dark');\ndispose();",
+          },
+        ],
+        note: '首屏防闪烁：在应用脚本前根据 `localStorage` 与 `prefers-color-scheme` 写入 `data-theme`。',
+      },
+      {
+        title: '品牌主题',
+        body: '品牌只覆盖 semantic token，不改 primitive，也不写组件选择器。',
+        code: [
+          {
+            lang: 'css',
+            text: "[data-brand='acme'] {\n  --uilo-color-action-primary: oklch(0.55 0.21 262);\n}",
+          },
+          {
+            lang: 'ts',
+            text: "import { setBrand } from '@uilo/kit-tokens';\n\nsetBrand('acme');",
+          },
+        ],
+      },
+      {
+        title: '局部覆盖',
+        body: '只影响某个容器时，直接在该容器上覆盖变量，子树内的组件自动生效。',
+        code: [
+          {
+            lang: 'css',
+            text: '.sidebar-accent {\n  --uilo-color-action-primary: var(--uilo-color-blue-700);\n}',
+          },
+        ],
+      },
+      {
+        title: '完整变量列表',
+        body: '右侧面板就是完整的 token 列表，可直接可视化调整并导出；逐键说明、浅色默认值、深色覆盖与 JSON Schema 见 `@uilo/kit-tokens` 的 `docs/tokens.md`。',
+        note: '导入配置使用导出的 JSON，或在代码中调用 `setTokens(payload.tokens, { reset: true })`。',
+      },
+      {
+        title: '如何定制主题',
+        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。修改颜色或尺寸后，面板会询问是否按同一规则自动填充同组可推导项。代码中使用 `setTokens` 统一覆盖：',
+        code: [
+          {
+            lang: 'ts',
+            text: "import { setTokens } from '@uilo/kit-tokens';\n\nsetTokens({\n  'color-action-primary': '#7c3aed',\n  'radius-md': '10px',\n});",
+          },
+        ],
+        note: '键名可省略 `--uilo-` 前缀；需要成对恢复的临时覆盖用 `applyTokens`。深浅色切换用 `setTheme`。',
+      },
+      {
+        title: '如何导入主题配置',
+        body: '在面板中点击「导入配置」选择导出的 JSON，即可恢复整套变量；也可以读取文件后交给 `setTokens`：',
+        code: [
+          {
+            lang: 'ts',
+            text: "import theme from './uilo-theme.json';\n\nsetTokens(theme.tokens, { reset: true });",
+          },
+        ],
+        note: '导出文件结构为 `{ "version": 1, "tokens": { "--uilo-color-brand-600": "#7c3aed" } }`，导入同时接受扁平的变量映射。',
+      },
+    ],
+  },
+  'en-US': {
+    title: 'Theme customization',
+    lead: 'Adjust design tokens live, then export a JSON config to reuse in your app.',
+    overview: 'All components',
+    sections: [
+      {
+        title: 'Design tokens',
+        body: 'Visuals are driven by CSS variables (`--uilo-*`) in three layers: Primitive, Semantic and Component. Components consume Semantic and Component tokens only; Primitive tokens never appear in component styles. New tokens must be declared in `tokens.css` with both light and dark mappings.',
+        code: [{ lang: 'css', text: '--uilo-color-action-primary: var(--uilo-color-brand-600);' }],
+        note: 'Names follow `--uilo-category-role`. Colors use OKLCH and semantic tokens only reference primitives.',
+      },
+      {
+        title: 'Install and use',
+        body: 'Import `@uilo/kit-tokens/style.css` once at the app entry; components and pages consume variables only, never hard-coded colors, spacing or font sizes.',
+        code: [
+          {
+            lang: 'css',
+            text: '.panel {\n  padding: var(--uilo-space-4);\n  color: var(--uilo-color-text-primary);\n  background: var(--uilo-color-bg-surface);\n  border-radius: var(--uilo-radius-lg);\n}',
+          },
+        ],
+      },
+      {
+        title: 'Light and dark',
+        body: 'Use `setTheme` to follow the system, force light or dark, and persist the choice with `persistKey`; `system` mode listens for system changes.',
+        code: [
+          {
+            lang: 'ts',
+            text: "import { setTheme } from '@uilo/kit-tokens';\n\nconst dispose = setTheme('system', { persistKey: 'uilo-theme' });\nsetTheme('dark');\ndispose();",
+          },
+        ],
+        note: 'Avoid the first-paint flash by writing `data-theme` before the app script using `localStorage` and `prefers-color-scheme`.',
+      },
+      {
+        title: 'Brand themes',
+        body: 'Brands override semantic tokens only; never touch primitives or component selectors.',
+        code: [
+          {
+            lang: 'css',
+            text: "[data-brand='acme'] {\n  --uilo-color-action-primary: oklch(0.55 0.21 262);\n}",
+          },
+          {
+            lang: 'ts',
+            text: "import { setBrand } from '@uilo/kit-tokens';\n\nsetBrand('acme');",
+          },
+        ],
+      },
+      {
+        title: 'Scoped overrides',
+        body: 'Override variables on a container to affect only that subtree; components inside pick the values up automatically.',
+        code: [
+          {
+            lang: 'css',
+            text: '.sidebar-accent {\n  --uilo-color-action-primary: var(--uilo-color-blue-700);\n}',
+          },
+        ],
+      },
+      {
+        title: 'Full token list',
+        body: 'The right-side panel is the full token list and can be adjusted visually and exported. Per-key descriptions, light defaults, dark overrides and the JSON Schema live in `docs/tokens.md` in `@uilo/kit-tokens`.',
+        note: 'Import a config from the exported JSON, or call `setTokens(payload.tokens, { reset: true })` in code.',
+      },
+      {
+        title: 'How to customize',
+        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. After editing a color or size, the panel asks whether to derive the rest of its group. Override tokens in code with `setTokens`:',
+        code: [
+          {
+            lang: 'ts',
+            text: "import { setTokens } from '@uilo/kit-tokens';\n\nsetTokens({\n  'color-action-primary': '#7c3aed',\n  'radius-md': '10px',\n});",
+          },
+        ],
+        note: 'Keys may omit the `--uilo-` prefix. Use `applyTokens` for paired temporary overrides and `setTheme` for light or dark mode.',
+      },
+      {
+        title: 'How to import a theme',
+        body: 'Click “Import” in the panel and choose an exported JSON file to restore every token; you can also read the file and pass it to `setTokens`:',
+        code: [
+          {
+            lang: 'ts',
+            text: "import theme from './uilo-theme.json';\n\nsetTokens(theme.tokens, { reset: true });",
+          },
+        ],
+        note: 'The export shape is `{ "version": 1, "tokens": { "--uilo-color-brand-600": "#7c3aed" } }`. A flat token map is accepted on import too.',
+      },
+    ],
+  },
+};
+
 const EXTRA_GROUPS = [
   {
     category: 'commons',
-    members: ['tokens', 'style', 'config', 'overlay'],
+    members: ['style', 'config', 'overlay'],
     label: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
   },
   {
@@ -1069,6 +1242,10 @@ const sidebarFor = (components, locale, extras = []) => {
         text: locale === SOURCE_LOCALE ? '组件总览' : 'All components',
         link: `${base}/`,
       },
+      {
+        text: locale === SOURCE_LOCALE ? '定制主题' : 'Theme customization',
+        link: `${base}/theme-customize`,
+      },
     ],
   };
   return [overview, ...groups];
@@ -1204,7 +1381,7 @@ ${cards.join('\n')}
     )
     .join('\n\n');
 
-  return `---
+  const overview = `---
 outline: false
 ---
 
@@ -1220,6 +1397,48 @@ ${sections}
 ${imports.join('\n')}
 </script>
 `;
+
+  const themeSections = sections.replace(/^## /gm, '### ');
+  const themeImports = [
+    ...imports,
+    `import ThemeCustomizerPage from '${vpDepth}/components/ThemeCustomizerPage.vue'`,
+  ];
+  const theme = THEME_DOCS[locale] ?? THEME_DOCS[DEFAULT_LOCALE];
+  const themeDocs = theme.sections
+    .map((section) => {
+      const blocks = [`## ${section.title}`, '', section.body];
+      for (const code of section.code ?? []) {
+        blocks.push('', '```' + code.lang, code.text, '```');
+      }
+      if (section.note) blocks.push('', section.note);
+      return blocks.join('\n');
+    })
+    .join('\n\n');
+  const themePage = `---
+title: ${theme.title}
+outline: [2, 3]
+---
+
+# ${theme.title}
+
+${theme.lead}
+
+${themeDocs}
+
+## ${theme.overview}
+
+<ThemeCustomizerPage>
+
+${themeSections}
+
+</ThemeCustomizerPage>
+
+<script setup>
+${themeImports.join('\n')}
+</script>
+`;
+
+  return { overview, themePage };
 };
 
 const writeLocale = async (components, locale, extras = []) => {
@@ -1232,7 +1451,9 @@ const writeLocale = async (components, locale, extras = []) => {
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
   }
 
-  await writeFile(join(pagesDir, 'index.md'), await renderOverview(components, extras, locale));
+  const { overview, themePage } = await renderOverview(components, extras, locale);
+  await writeFile(join(pagesDir, 'index.md'), overview);
+  await writeFile(join(pagesDir, 'theme-customize.md'), themePage);
 };
 
 const writeMissing = async (components) => {

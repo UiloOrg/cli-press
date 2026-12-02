@@ -152,7 +152,12 @@ const THEME_DOCS = {
       {
         title: '设计变量（Tokens）',
         body: 'Uilo 的视觉由 CSS 变量 `--uilo-*` 驱动，分为 Primitive、Semantic、Component 三层。组件只消费 Semantic 与 Component，Primitive 不直接出现在组件样式中；新增变量必须在 `tokens.css` 声明，并同时补浅色与深色映射。',
-        code: [{ lang: 'css', text: '--uilo-color-action-primary: var(--uilo-color-brand-600);' }],
+        code: [
+          {
+            lang: 'css',
+            text: '--uilo-color-action-primary: var(--uilo-color-brand-700);\n--uilo-color-action-subtle-fg: var(--uilo-color-brand-800);',
+          },
+        ],
         note: '命名统一为 `--uilo-类别-角色`；颜色使用 OKLCH，语义层只引用 primitive。',
       },
       {
@@ -191,6 +196,11 @@ const THEME_DOCS = {
         ],
       },
       {
+        title: '品牌与操作色的关联',
+        body: '品牌色是源，下游有两个：信息色与操作色。浅色操作色 `action-primary` / `hover` / `pressed` 取 `brand-700` / `800` / `900`，`action-subtle-fg` 取 `brand-800`；深色取 `brand-400` / `300` / `200`。信息色默认独立，由项目配置决定是否跟随；跟随时色相与品牌至少相差 10°。成功 / 警告 / 危险状态色不跟随品牌。',
+        note: '联动关系由项目配置文件 `docs/.vitepress/components/theme-customizer/relations.ts` 决定，面板只按配置提示与填充，不向用户开放配置。改品牌后操作色控件显示有效值；已有显式覆盖时先确认，再清除或更新该覆盖。',
+      },
+      {
         title: '局部覆盖',
         body: '只影响某个容器时，直接在该容器上覆盖变量，子树内的组件自动生效。',
         code: [
@@ -202,12 +212,12 @@ const THEME_DOCS = {
       },
       {
         title: '完整变量列表',
-        body: '右侧面板就是完整的 token 列表，可直接可视化调整并导出；逐键说明、浅色默认值、深色覆盖与 JSON Schema 见 `@uilo/kit-tokens` 的 `docs/tokens.md`。',
+        body: '右侧面板就是完整的 token 列表，可直接可视化调整并导出；逐键说明、浅色默认值、深色覆盖与 JSON Schema 见 `@uilo/kit-tokens` 的 [`docs/tokens.md`](https://github.com/UiloOrg/kit-tokens/blob/main/docs/tokens.md)。',
         note: '导入配置使用导出的 JSON，或在代码中调用 `setTokens(payload.tokens, { reset: true })`。',
       },
       {
         title: '如何定制主题',
-        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。代码中使用 `setTokens` 统一覆盖：',
+        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。联动关系由项目配置文件决定，面板按配置提示与填充；代码中使用 `setTokens` 统一覆盖：',
         code: [
           {
             lang: 'ts',
@@ -237,7 +247,12 @@ const THEME_DOCS = {
       {
         title: 'Design tokens',
         body: 'Visuals are driven by CSS variables (`--uilo-*`) in three layers: Primitive, Semantic and Component. Components consume Semantic and Component tokens only; Primitive tokens never appear in component styles. New tokens must be declared in `tokens.css` with both light and dark mappings.',
-        code: [{ lang: 'css', text: '--uilo-color-action-primary: var(--uilo-color-brand-600);' }],
+        code: [
+          {
+            lang: 'css',
+            text: '--uilo-color-action-primary: var(--uilo-color-brand-700);\n--uilo-color-action-subtle-fg: var(--uilo-color-brand-800);',
+          },
+        ],
         note: 'Names follow `--uilo-category-role`. Colors use OKLCH and semantic tokens only reference primitives.',
       },
       {
@@ -276,6 +291,11 @@ const THEME_DOCS = {
         ],
       },
       {
+        title: 'Brand and action colors',
+        body: 'The brand scale is the source and has two downstream targets: info colors and action colors. Light action colors `action-primary` / `hover` / `pressed` use `brand-700` / `800` / `900`, and `action-subtle-fg` uses `brand-800`; dark mode uses `brand-400` / `300` / `200`. Info is independent by default and follows the brand only when project configuration enables it, keeping at least a 10° hue offset; success / warning / danger states never follow the brand.',
+        note: 'Relations live in the project-level configuration at `docs/.vitepress/components/theme-customizer/relations.ts`; the panel follows them and does not expose user configuration. After a brand edit, action controls show the effective value; confirm before clearing or updating an explicit override.',
+      },
+      {
         title: 'Scoped overrides',
         body: 'Override variables on a container to affect only that subtree; components inside pick the values up automatically.',
         code: [
@@ -287,12 +307,12 @@ const THEME_DOCS = {
       },
       {
         title: 'Full token list',
-        body: 'The right-side panel is the full token list and can be adjusted visually and exported. Per-key descriptions, light defaults, dark overrides and the JSON Schema live in `docs/tokens.md` in `@uilo/kit-tokens`.',
+        body: 'The right-side panel is the full token list and can be adjusted visually and exported. Per-key descriptions, light defaults, dark overrides and the JSON Schema live in [`docs/tokens.md`](https://github.com/UiloOrg/kit-tokens/blob/main/docs/tokens.md) in `@uilo/kit-tokens`.',
         note: 'Import a config from the exported JSON, or call `setTokens(payload.tokens, { reset: true })` in code.',
       },
       {
         title: 'How to customize',
-        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. Override tokens in code with `setTokens`:',
+        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. Relations come from project configuration and the panel follows them. Override tokens in code with `setTokens`:',
         code: [
           {
             lang: 'ts',

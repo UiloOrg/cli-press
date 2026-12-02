@@ -197,7 +197,7 @@ const THEME_DOCS = {
       },
       {
         title: '品牌与操作色的关联',
-        body: '品牌色是源，下游有两个：信息色与操作色。浅色操作色 `action-primary` / `hover` / `pressed` 取 `brand-700` / `800` / `900`，`action-subtle-fg` 取 `brand-800`；深色取 `brand-400` / `300` / `200`。信息色默认独立，由项目配置决定是否跟随；跟随时色相与品牌至少相差 10°。成功 / 警告 / 危险状态色不跟随品牌。',
+        body: '品牌色是源，下游有两个：信息色与操作色。浅色操作色 `action-primary` / `hover` / `pressed` 取 `brand-700` / `800` / `900`，`action-subtle-fg` 取 `brand-800`；深色取 `brand-400` / `300` / `200`。信息色默认跟随品牌（`brandInfo: down`），跟随时色相与品牌至少相差 10°；需要独立时改为 `none`。成功 / 警告 / 危险状态色不跟随品牌。',
         note: '联动关系由项目配置文件 `docs/.vitepress/components/theme-customizer/relations.ts` 决定，面板只按配置提示与填充，不向用户开放配置。改品牌后操作色控件显示有效值；已有显式覆盖时先确认，再清除或更新该覆盖。',
       },
       {
@@ -292,7 +292,7 @@ const THEME_DOCS = {
       },
       {
         title: 'Brand and action colors',
-        body: 'The brand scale is the source and has two downstream targets: info colors and action colors. Light action colors `action-primary` / `hover` / `pressed` use `brand-700` / `800` / `900`, and `action-subtle-fg` uses `brand-800`; dark mode uses `brand-400` / `300` / `200`. Info is independent by default and follows the brand only when project configuration enables it, keeping at least a 10° hue offset; success / warning / danger states never follow the brand.',
+        body: 'The brand scale is the source and has two downstream targets: info colors and action colors. Light action colors `action-primary` / `hover` / `pressed` use `brand-700` / `800` / `900`, and `action-subtle-fg` uses `brand-800`; dark mode uses `brand-400` / `300` / `200`. Info follows the brand by default (`brandInfo: down`) and keeps at least a 10° hue offset; set it to `none` when it should stay independent. Success / warning / danger states never follow the brand.',
         note: 'Relations live in the project-level configuration at `docs/.vitepress/components/theme-customizer/relations.ts`; the panel follows them and does not expose user configuration. After a brand edit, action controls show the effective value; confirm before clearing or updating an explicit override.',
       },
       {

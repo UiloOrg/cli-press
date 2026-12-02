@@ -600,3 +600,410 @@ export interface Slots {}
   );
   assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /内置“关闭”（随 locale）/);
 });
+
+const writeExtra = async (root, member, content, source = '') => {
+  const dir = join(root, 'commons', member);
+  await mkdir(join(dir, 'content'), { recursive: true });
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: `@uilo/kit-${member}`,
+      version: '0.1.2',
+      description: '包描述。',
+      uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
+    }),
+  );
+  await writeFile(join(dir, 'content', 'zh-CN.md'), content.zh);
+  await writeFile(join(dir, 'content', 'en-US.md'), content.en);
+  if (source) {
+    await mkdir(join(dir, 'src'), { recursive: true });
+    await writeFile(join(dir, 'src', 'index.ts'), source);
+  }
+};
+
+const extraContent = () => ({
+  en: `Base styles for Uilo.
+
+## Usage
+
+\`\`\`ts
+import '@uilo/kit-style/style.css';
+\`\`\`
+
+## Contents
+
+- Tokens
+`,
+  zh: `Uilo 基础样式。
+
+## 使用
+
+\`\`\`ts
+import '@uilo/kit-style/style.css';
+\`\`\`
+
+## 内容
+
+- Tokens
+`,
+});
+
+test('extras pages are generated from the content source with the component skeleton', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(root, 'style', extraContent());
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const en = await readFile(join(docs, 'components', 'kit-style.md'), 'utf8');
+  assert.match(en, /^---\ntitle: Sample ability @uilo\/kit-style\n---/);
+  assert.match(en, /# Sample ability @uilo\/kit-style/);
+  assert.match(en, /Base styles for Uilo\./);
+  assert.match(
+    en,
+    /<p class="component-meta">Foundations · Since 0\.1\.2 · <DocLink href="https:\/\/github\.com\/UiloOrg\/kit-style"/,
+  );
+  assert.match(en, /## Install\n\n```bash\npnpm add @uilo\/kit-style\n```/);
+  assert.match(en, /## Usage/);
+  assert.match(en, /## Contents/);
+  assert.doesNotMatch(en, /^# @uilo\/kit-style$/m);
+
+  const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-style.md'), 'utf8');
+  assert.match(zh, /^---\ntitle: 示例能力 @uilo\/kit-style\n---/);
+  assert.match(zh, /# 示例能力 @uilo\/kit-style/);
+  assert.match(zh, /基础能力 · 起始版本 0\.1\.2/);
+  assert.match(zh, /## 安装\n\n```bash\npnpm add @uilo\/kit-style\n```/);
+  assert.match(zh, /## 内容/);
+});
+
+test('extras README is generated from the content source', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeExtra(root, 'style', extraContent());
+  const dir = join(root, 'commons', 'style');
+
+  execFileSync('node', [generate, '--root', dir, '--standalone']);
+
+  const en = await readFile(join(dir, 'README.md'), 'utf8');
+  assert.match(en, /^# Sample ability @uilo\/kit-style/);
+  assert.match(
+    en,
+    /English \| \[简体中文\]\(https:\/\/github\.com\/UiloOrg\/kit-style\/blob\/main\/README\.zh-CN\.md\)/,
+  );
+  assert.match(en, /> Auto-generated\. Edit `content\/zh-CN\.md`/);
+  assert.match(en, /https:\/\/uilo\.dev\/components\/kit-style/);
+  assert.match(en, /## Install\n\n```bash\npnpm add @uilo\/kit-style\n```/);
+  assert.match(en, /## Usage/);
+  assert.match(en, /## Contents/);
+
+  const zh = await readFile(join(dir, 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /^# 示例能力 @uilo\/kit-style/);
+  assert.match(
+    zh,
+    /\[English\]\(https:\/\/github\.com\/UiloOrg\/kit-style\/blob\/main\/README\.md\) \| 简体中文/,
+  );
+  assert.match(zh, /https:\/\/uilo\.dev\/zh-CN\/components\/kit-style/);
+  assert.match(zh, /## 安装/);
+  assert.match(zh, /## 内容/);
+  assert.match(zh, /自动生成，请修改包内 `content\/zh-CN\.md`/);
+});
+
+test('extras without a content source fail with a clear error', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'commons', 'style');
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-style',
+      version: '0.1.2',
+      uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
+    }),
+  );
+
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', dir, '--standalone'], { stdio: 'pipe' }),
+    /content\/en-US\.md/,
+  );
+});
+
+const TSDOC_ZH_PATTERNS = [
+  /## API/,
+  /### 函数/,
+  /#### `createWidget`/,
+  /createWidget\(options: WidgetOptions\): string/,
+  /<FunctionTable :params="fn0Params" :returns="fn0Returns" :type-links="typeLinks" \/>/,
+  /<TypesTable :types="types" :type-links="typeLinks" \/>/,
+  /"WidgetOptions":"#type-WidgetOptions"/,
+  /创建组件。/,
+  /"description":"组件选项。"/,
+  /"description":"组件尺寸。"/,
+  /### 变量/,
+  /<ValueTable :values="values" :type-links="typeLinks" \/>/,
+  /"name":"themeName"/,
+  /"value":"'light'"/,
+  /### 类/,
+  /<ClassTable :classes="classes" :type-links="typeLinks" \/>/,
+  /"signature":"new WidgetError\(message: string\)"/,
+  /"kind":"enum"/,
+  /"name":"Small","value":"'sm'"/,
+  /import FunctionTable from '\.\.\/\.\.\/\.vitepress\/components\/FunctionTable\.vue'/,
+  /import ValueTable from '\.\.\/\.\.\/\.vitepress\/components\/ValueTable\.vue'/,
+];
+
+const TSDOC_EN_PATTERNS = [
+  /Create a widget\./,
+  /"descriptionEn":"Widget options\."/,
+  /"descriptionEn":"Widget name\."/,
+];
+
+const assertPatterns = (text, patterns) => {
+  for (const pattern of patterns) assert.match(text, pattern);
+};
+
+test('extras API and types are generated from TSDoc', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(
+    root,
+    'style',
+    extraContent(),
+    `export interface WidgetOptions {
+  /** 组件尺寸。 */
+  size?: number;
+}
+
+/**
+ * 创建组件。
+ * @param options 组件选项。
+ * @returns 组件名称。
+ * @en Create a widget.
+ * @paramEn options Widget options.
+ * @returnsEn Widget name.
+ */
+export const createWidget = (options: WidgetOptions): string =>
+  options.size === undefined ? 'widget' : String(options.size);
+
+/** 默认主题。 */
+export const themeName = 'light';
+
+/** 尺寸枚举。 */
+export enum WidgetSize {
+  /** 小尺寸。 */
+  Small = 'sm',
+  /** 大尺寸。 */
+  Large = 'lg',
+}
+
+/** 组件错误。 */
+export class WidgetError extends Error {
+  /**
+   * 创建错误。
+   * @param message 错误信息。
+   */
+  constructor(message: string) {
+    super(message);
+  }
+}
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  assertPatterns(
+    await readFile(join(docs, 'zh-CN', 'components', 'kit-style.md'), 'utf8'),
+    TSDOC_ZH_PATTERNS,
+  );
+  assertPatterns(
+    await readFile(join(docs, 'components', 'kit-style.md'), 'utf8'),
+    TSDOC_EN_PATTERNS,
+  );
+});
+
+test('extras API translations come from en-US.json', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(
+    root,
+    'style',
+    extraContent(),
+    `/** 创建组件。 */
+export const createWidget = (): string => 'widget';
+`,
+  );
+  const dir = join(root, 'commons', 'style');
+  await mkdir(join(dir, 'src', 'i18n'), { recursive: true });
+  await writeFile(
+    join(dir, 'src', 'i18n', 'en-US.json'),
+    `${JSON.stringify({ 'api.createWidget': 'Create a widget.' }, null, 2)}\n`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const en = await readFile(join(docs, 'components', 'kit-style.md'), 'utf8');
+  assert.match(en, /Create a widget\./);
+  assert.doesNotMatch(en, /创建组件/);
+});
+
+test('extras types link across packages', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(
+    root,
+    'style',
+    extraContent(),
+    `export interface StyleOptions {
+  size?: SharedSize;
+}
+
+export const styleName = 'style';
+`,
+  );
+  await writeExtra(root, 'config', {
+    en: `Shared config.
+
+## Usage
+
+\`\`\`ts
+import '@uilo/kit-config';
+\`\`\`
+`,
+    zh: `共享配置。
+
+## 使用
+
+\`\`\`ts
+import '@uilo/kit-config';
+\`\`\`
+`,
+  });
+  const configDir = join(root, 'commons', 'config');
+  await mkdir(join(configDir, 'src'), { recursive: true });
+  await writeFile(join(configDir, 'src', 'index.ts'), "export type SharedSize = 'sm' | 'lg';\n");
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-style.md'), 'utf8');
+  assert.match(zh, /"SharedSize":"\.\/kit-config#type-SharedSize"/);
+  assert.match(zh, /"StyleOptions":"#type-StyleOptions"/);
+});
+
+test('component content is inserted between examples and API', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(join(root, 'content', 'zh-CN.md'), '## 注意事项\n\n组件固定文案。\n');
+  await writeFile(join(root, 'content', 'en-US.md'), '## Notes\n\nFixed copy.\n');
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(zh, /## 注意事项/);
+  assert.match(en, /## Notes/);
+  assert.ok(zh.indexOf('## 示例') < zh.indexOf('## 注意事项'));
+  assert.ok(zh.indexOf('## 注意事项') < zh.indexOf('## API'));
+});
+
+test('component content requires both locales', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(join(root, 'content', 'zh-CN.md'), '## 注意事项\n');
+
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--standalone'], { stdio: 'pipe' }),
+    /content\/en-US\.md/,
+  );
+});
+
+const DEMO_EXTRA_SOURCE = `/** 创建演示实例。 */
+export const useDemo = (size: number): string => String(size);
+
+/** 演示常量。 */
+export const DEMO_VALUE = 'x';
+
+/** 演示模式。 */
+export enum DemoMode {
+  /** 普通。 */
+  Normal = 'normal',
+}
+
+/** 演示选项。 */
+export interface DemoOptions {
+  /** 尺寸。 */
+  size?: number;
+}
+
+/** 演示错误。 */
+export class DemoError extends Error {}
+`;
+
+test('component extra TSDoc API is documented in README', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(join(root, 'src', 'extra.ts'), DEMO_EXTRA_SOURCE);
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /### 函数/);
+  assert.match(zh, /useDemo/);
+  assert.match(zh, /### 变量/);
+  assert.match(zh, /DEMO_VALUE/);
+  assert.match(zh, /### 类/);
+  assert.match(zh, /DemoError/);
+  assert.match(zh, /DemoOptions/);
+});
+
+test('component extra TSDoc API is documented in the docs page', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(join(component, 'src', 'extra.ts'), DEMO_EXTRA_SOURCE);
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
+  assert.match(page, /<FunctionTable /);
+  assert.match(page, /<ValueTable /);
+  assert.match(page, /<ClassTable /);
+  assert.match(page, /"name":"DemoOptions"/);
+  assert.match(page, /"kind":"enum"/);
+});
+
+test('component content is inserted in the docs page', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await mkdir(join(component, 'content'), { recursive: true });
+  await writeFile(join(component, 'content', 'zh-CN.md'), '## 注意事项\n\n组件固定文案。\n');
+  await writeFile(join(component, 'content', 'en-US.md'), '## Notes\n\nFixed copy.\n');
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const zh = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
+  const en = await readFile(join(docs, 'components', 'demo.md'), 'utf8');
+  assert.match(zh, /## 注意事项/);
+  assert.match(en, /## Notes/);
+  assert.ok(zh.indexOf('## 示例') < zh.indexOf('## 注意事项'));
+  assert.ok(zh.indexOf('## 注意事项') < zh.indexOf('## API'));
+});

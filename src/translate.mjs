@@ -68,7 +68,7 @@ for (const item of manifest.components) {
   if (!translations || typeof translations !== 'object') {
     throw new Error(`${item.component} 翻译结果缺少 translations`);
   }
-  const dir = join(componentsRoot, item.category ?? '', item.component);
+  const dir = join(componentsRoot, item.dir ?? join(item.category ?? '', item.component));
   const file = join(dir, 'src', 'i18n', 'en-US.json');
   let existing = {};
   try {

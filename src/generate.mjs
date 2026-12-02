@@ -43,6 +43,7 @@ const TEXT = {
   'zh-CN': {
     generated:
       '自动生成，请修改组件 `<script>` 块的 TSDoc、`src/i18n/*.json` 文案或 `package.json` 的 `uilo` 后运行 `pnpm docs:gen`。',
+    generatedExtra: '自动生成，请修改包内 `content/zh-CN.md` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
     docs: '文档',
@@ -67,6 +68,19 @@ const TEXT = {
     event: '事件',
     payload: '参数',
     slot: '插槽',
+    functions: '函数',
+    param: '参数',
+    returns: '返回值',
+    variables: '变量',
+    variable: '变量',
+    value: '值',
+    classes: '类',
+    member: '成员',
+    enumMember: '枚举成员',
+    deprecated: '已废弃',
+    sinceLabel: '始于',
+    example: '示例',
+    see: '参见',
     overviewTitle: '# 组件总览',
     overviewIntro: '个基础组件，均来自 `@uilo/kit` 下的独立子项目。',
     overviewHint: '点击卡片查看组件文档与完整示例。',
@@ -79,6 +93,8 @@ const TEXT = {
   'en-US': {
     generated:
       'Auto-generated. Edit TSDoc in the component `<script>` block, copy in `src/i18n/*.json`, or `uilo` in `package.json`, then run `pnpm docs:gen`.',
+    generatedExtra:
+      'Auto-generated. Edit `content/zh-CN.md` in this package, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
     docs: 'Documentation',
@@ -103,6 +119,19 @@ const TEXT = {
     event: 'Event',
     payload: 'Payload',
     slot: 'Slot',
+    functions: 'Functions',
+    param: 'Parameter',
+    returns: 'Returns',
+    variables: 'Variables',
+    variable: 'Variable',
+    value: 'Value',
+    classes: 'Classes',
+    member: 'Member',
+    enumMember: 'Enum member',
+    deprecated: 'Deprecated',
+    sinceLabel: 'Since',
+    example: 'Example',
+    see: 'See also',
     overviewTitle: '# Components',
     overviewIntro: 'base components, each shipped as an independent subproject under `@uilo/kit`.',
     overviewHint: 'Select a card to open its docs and examples.',
@@ -178,7 +207,7 @@ const THEME_DOCS = {
       },
       {
         title: '如何定制主题',
-        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。修改颜色或尺寸后，面板会询问是否按同一规则自动填充同组可推导项。代码中使用 `setTokens` 统一覆盖：',
+        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。代码中使用 `setTokens` 统一覆盖：',
         code: [
           {
             lang: 'ts',
@@ -263,7 +292,7 @@ const THEME_DOCS = {
       },
       {
         title: 'How to customize',
-        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. After editing a color or size, the panel asks whether to derive the rest of its group. Override tokens in code with `setTokens`:',
+        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. Override tokens in code with `setTokens`:',
         code: [
           {
             lang: 'ts',
@@ -686,18 +715,19 @@ const addExportAliases = async (index, base) => {
   }
 };
 
-const resolveTypes = (component, index, components = []) => {
-  const groups =
-    component.apiGroups?.length > 0
-      ? component.apiGroups
-      : [
-          {
-            props: component.props,
-            events: component.events,
-            slots: component.slots,
-            expose: component.expose,
-          },
-        ];
+const apiGroupsOf = (component) =>
+  component.apiGroups?.length > 0
+    ? component.apiGroups
+    : [
+        {
+          props: component.props,
+          events: component.events,
+          slots: component.slots,
+          expose: component.expose,
+        },
+      ];
+
+const typeNameQueue = (groups) => {
   const queue = [];
   for (const group of groups) {
     for (const item of [...group.props, ...group.events, ...group.slots, ...(group.expose ?? [])]) {
@@ -705,6 +735,37 @@ const resolveTypes = (component, index, components = []) => {
       for (const param of item.params ?? []) queue.push(...typeNames(param.type));
     }
   }
+  return queue;
+};
+
+const typeLinkOf = (component, index, components, name) => {
+  const definitions = index.get(name);
+  if (!definitions?.length) return undefined;
+  const definition =
+    definitions.find((item) => item.file.startsWith(`${component.dir}/`)) ?? definitions[0];
+  const local = definition.file.startsWith(`${component.dir}/`);
+  const owner = components.find((item) => definition.file.startsWith(`${item.dir}/`));
+  const baseName = definition.aliasOf ?? name;
+  const section =
+    baseName === 'Props' || name.endsWith('Props')
+      ? '#props'
+      : baseName === 'Emits' || name.endsWith('Emits')
+        ? '#events'
+        : baseName === 'Slots' || name.endsWith('Slots')
+          ? '#slots'
+          : baseName === 'Expose' || name.endsWith('Expose')
+            ? '#expose'
+            : `#type-${name}`;
+  const link = local
+    ? section
+    : owner && owner !== component
+      ? `./${owner.slug}${section}`
+      : `#type-${name}`;
+  return { definition, local: local || !owner || owner === component, link };
+};
+
+const resolveTypes = (component, index, components = []) => {
+  const queue = typeNameQueue(apiGroupsOf(component));
   const seen = new Set();
   const result = [];
   const links = {};
@@ -712,35 +773,14 @@ const resolveTypes = (component, index, components = []) => {
     const name = queue.shift();
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    const definitions = index.get(name);
-    if (!definitions?.length) continue;
-    const definition =
-      definitions.find((item) => item.file.startsWith(`${component.dir}/`)) ?? definitions[0];
-    const isLocal = definition.file.startsWith(`${component.dir}/`);
-    const owner = components.find((item) => definition.file.startsWith(`${item.dir}/`));
-    const target = owner && owner !== component ? owner.slug : '';
-    const baseName = definition.aliasOf ?? name;
-    const section =
-      baseName === 'Props' || name.endsWith('Props')
-        ? '#props'
-        : baseName === 'Emits' || name.endsWith('Emits')
-          ? '#events'
-          : baseName === 'Slots' || name.endsWith('Slots')
-            ? '#slots'
-            : baseName === 'Expose' || name.endsWith('Expose')
-              ? '#expose'
-              : `#type-${name}`;
-    if (isLocal) {
+    const resolved = typeLinkOf(component, index, components, name);
+    if (!resolved) continue;
+    const { definition, local, link } = resolved;
+    if (local) {
       const { file: _file, ...type } = definition;
       result.push(type);
-      links[name] = section;
-    } else if (owner) {
-      links[name] = `./${target}${section}`;
-    } else {
-      const { file: _file, ...type } = definition;
-      result.push(type);
-      links[name] = `#type-${name}`;
     }
+    links[name] = link;
     if (definition.kind === 'interface') {
       for (const member of definition.members) queue.push(...typeNames(member.type));
     } else {
@@ -750,9 +790,28 @@ const resolveTypes = (component, index, components = []) => {
   return { types: result, links };
 };
 
+/** 组件内除 Props/Emits/Slots/Expose 外的公开导出，与非组件共用同一套 TSDoc 提取。 */
+const COMPONENT_API_TYPES = new Set(['Props', 'Emits', 'Slots', 'Expose']);
+
+const isComponentApiType = (name) =>
+  name === 'meta' || COMPONENT_API_TYPES.has(name) || /(?:Props|Emits|Slots|Expose)$/.test(name);
+
+const componentExtraApi = (component) => {
+  const extra = component.extraApi ?? {};
+  const base = new Set((component.types ?? []).map((type) => type.name));
+  return {
+    functions: extra.functions ?? [],
+    variables: (extra.variables ?? []).filter((item) => item.name !== 'meta'),
+    classes: extra.classes ?? [],
+    types: (extra.types ?? []).filter(
+      (type) => !base.has(type.name) && !isComponentApiType(type.name),
+    ),
+  };
+};
+
 const loadTypeSource = async (dir, preferredVue = '') => {
   const srcDir = join(dir, 'src');
-  const files = await readdir(srcDir);
+  const files = await readdir(srcDir).catch(() => []);
   const typesFile = files.find((file) => file.endsWith('.types.ts'));
   if (typesFile) {
     const file = join(srcDir, typesFile);
@@ -785,7 +844,9 @@ const loadComponent = async (dir, category = '') => {
   if (!typeSource) return undefined;
   const source = parseSource(typeSource.file, typeSource.text);
   const examplesDir = join(dir, 'examples');
-  const exampleFiles = (await readdir(examplesDir)).filter((file) => file.endsWith('.vue')).sort();
+  const exampleFiles = (await readdir(examplesDir).catch(() => []))
+    .filter((file) => file.endsWith('.vue'))
+    .sort();
   const exampleMap = new Map();
   for (const file of exampleFiles) {
     const stem = file.slice(0, -'.vue'.length);
@@ -822,8 +883,17 @@ const loadComponent = async (dir, category = '') => {
     }
   }
   const translations = await loadTranslations(dir);
+  const contentZh = (await read(join(dir, 'content', 'zh-CN.md')).catch(() => '')).trim();
+  const contentEn = (await read(join(dir, 'content', 'en-US.md')).catch(() => '')).trim();
+  if (contentZh && !contentEn) {
+    throw new Error(`[docs] ${dirName} 缺少 content/en-US.md`);
+  }
+  if (!contentZh && contentEn) {
+    throw new Error(`[docs] ${dirName} 缺少 content/zh-CN.md`);
+  }
   const apiGroups = parseApiGroups(source);
   const primary = apiGroups[0] ?? { props: [], events: [], slots: [], expose: [] };
+  const extraApi = await loadExtraApi(dir);
 
   return {
     category,
@@ -840,6 +910,8 @@ const loadComponent = async (dir, category = '') => {
     examples,
     exampleSources,
     translations,
+    content: { 'zh-CN': contentZh, 'en-US': contentEn },
+    extraApi,
     flushExamples: pkg.uilo?.flushExamples === true,
     slug: slugOf(meta.name ?? pkg.name),
   };
@@ -860,6 +932,53 @@ const table = (headers, rows) =>
     `| ${headers.map(() => '---').join(' | ')} |`,
     ...rows.map((row) => `| ${row.map(tableCell).join(' | ')} |`),
   ].join('\n');
+
+const typesMarkdown = (types, locale, level = 3) => {
+  const t = (key) => text(locale, key);
+  const heading = (depth) => '#'.repeat(depth);
+  const blocks = [`${heading(level)} ${t('types')}`];
+  for (const type of types) {
+    const description =
+      locale === 'en-US' ? type.descriptionEn || type.description : type.description;
+    blocks.push(`${heading(level + 1)} \`${type.name}\``);
+    if (description) blocks.push(description);
+    if (type.kind === 'type') {
+      blocks.push(`\`\`\`ts\n${type.typeText}\n\`\`\``);
+    } else if (type.kind === 'enum') {
+      blocks.push(
+        table(
+          [t('enumMember'), t('value'), t('description')],
+          type.members.map((member) => [
+            `\`${member.name}\``,
+            `\`${member.value}\``,
+            member.descriptionEn || member.description
+              ? locale === 'en-US'
+                ? member.descriptionEn || '—'
+                : member.description || '—'
+              : '—',
+          ]),
+        ),
+      );
+    } else if (type.members.length) {
+      blocks.push(
+        table(
+          [t('field'), t('type'), t('default'), t('description')],
+          type.members.map((member) => {
+            const memberDescription =
+              locale === 'en-US' ? member.descriptionEn || member.description : member.description;
+            return [
+              `\`${member.name}${member.required ? '' : '?'}\``,
+              `\`${member.type}\``,
+              `\`${(locale === 'en-US' ? member.defaultEn || member.default : member.default) || '—'}\``,
+              memberDescription || '—',
+            ];
+          }),
+        ),
+      );
+    }
+  }
+  return blocks;
+};
 
 const apiMarkdown = (component, locale) => {
   const t = (key) => text(locale, key);
@@ -943,35 +1062,17 @@ const apiMarkdown = (component, locale) => {
   } else {
     pushGroup(groups[0], 3);
   }
-  if (component.types?.length) {
-    blocks.push(`${heading(3)} ${t('types')}`);
-    for (const type of component.types) {
-      const description =
-        locale === 'en-US' ? type.descriptionEn || type.description : type.description;
-      blocks.push(`${heading(4)} \`${type.name}\``);
-      if (description) blocks.push(description);
-      if (type.kind === 'type') {
-        blocks.push(`\`\`\`ts\n${type.typeText}\n\`\`\``);
-      } else if (type.members.length) {
-        blocks.push(
-          table(
-            [t('field'), t('type'), t('default'), t('description')],
-            type.members.map((member) => {
-              const memberDescription =
-                locale === 'en-US'
-                  ? member.descriptionEn || member.description
-                  : member.description;
-              return [
-                `\`${member.name}${member.required ? '' : '?'}\``,
-                `\`${member.type}\``,
-                `\`${(locale === 'en-US' ? member.defaultEn || member.default : member.default) || '—'}\``,
-                memberDescription || '—',
-              ];
-            }),
-          ),
-        );
-      }
-    }
+  const extraApi = componentExtraApi(component);
+  const types = [...(component.types ?? []), ...localizedTypes(extraApi.types, locale)];
+  if (types.length) blocks.push(...typesMarkdown(types, locale, 3));
+  if (extraApi.functions.length) {
+    blocks.push(...extraFunctionsMarkdown(extraApi.functions, locale));
+  }
+  if (extraApi.variables.length) {
+    blocks.push(`### ${t('variables')}`, variableTable(extraApi.variables, locale));
+  }
+  if (extraApi.classes.length) {
+    blocks.push(`### ${t('classes')}`, ...classMarkdown(extraApi.classes, locale));
   }
   return blocks.join('\n\n');
 };
@@ -995,7 +1096,9 @@ const examplesFor = (component, locale) => {
 
 const renderPage = (component, locale) => {
   const t = (key) => text(locale, key);
-  const { meta, props, events, slots, expose, types, dirName, repo } = component;
+  const { meta, props, events, slots, expose, types: baseTypes, dirName, repo } = component;
+  const extraApi = componentExtraApi(component);
+  const types = [...baseTypes, ...localizedTypes(extraApi.types, locale)];
   const apiGroups = component.apiGroups ?? [];
   const multiApi = apiGroups.length > 1;
   const examples = examplesFor(component, locale);
@@ -1034,7 +1137,10 @@ import example${index + 1}Source from '${depth}/${component.category}/${dirName}
       )
       .join('\n');
 
-  const typeLinks = component.typeLinks ?? {};
+  const typeLinks = {
+    ...(component.typeLinks ?? {}),
+    ...Object.fromEntries(extraApi.types.map((type) => [type.name, `#type-${type.name}`])),
+  };
   const hasTypeLinks = Object.keys(typeLinks).length > 0;
   const hasTypeTable = types.length > 0;
   const typesTable = hasTypeTable
@@ -1063,6 +1169,15 @@ ${apiGroups
     : `## ${t('api')}
 
 <PropsTable :props="props" :events="events" :slots="slots" :expose="expose" :type-links="typeLinks" />${typesTable}`;
+
+  const extraViews = [];
+  if (extraApi.functions.length) extraViews.push(functionApiView(extraApi.functions, locale));
+  if (extraApi.variables.length) extraViews.push(variableApiView(extraApi.variables, locale));
+  if (extraApi.classes.length) extraViews.push(classApiView(extraApi.classes, locale));
+  const extraApiSection = extraViews.flatMap((view) => view.blocks).join('\n\n');
+  const extraImports = [...new Set(extraViews.flatMap((view) => view.imports))];
+  const extraConsts = extraViews.flatMap((view) => view.consts);
+  const apiSectionWithExtras = extraApiSection ? `${apiSection}\n\n${extraApiSection}` : apiSection;
 
   const groupConst = (group, index) => `const props${index} = [
 ${serialize(group.props, 'props')}
@@ -1100,7 +1215,7 @@ title: ${meta.name} ${info.title}
 
 ${info.description}
 
-<p class="component-meta">${CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category} · ${t('since')} ${meta.since ?? '0.1.0'} · <a class="component-source" href="${repo}" target="_blank" rel="noreferrer">${t('source')}</a></p>
+<p class="component-meta">${CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category} · ${t('since')} ${meta.since ?? '0.1.0'} · <DocLink href="${repo}">${t('source')}</DocLink></p>
 
 ## ${t('install')}
 
@@ -1116,16 +1231,19 @@ import { ${meta.name} } from '${component.packageName}';
 
 ## ${t('examples')}
 
-${exampleBlocks}
+${exampleBlocks}${component.content?.[locale] ? `\n\n${component.content[locale]}\n` : ''}
 
-${apiSection}
+${apiSectionWithExtras}
 
 <script setup>
 ${exampleImports}
+import DocLink from '${vp}/components/DocLink.vue'
 import ExampleBlock from '${vp}/components/ExampleBlock.vue'
-import PropsTable from '${vp}/components/PropsTable.vue'${typesImport}
+import PropsTable from '${vp}/components/PropsTable.vue'${typesImport}${extraImports
+    .map((name) => `\nimport ${name} from '${vp}/components/${name}.vue'`)
+    .join('')}
 
-${apiConsts}${typesConst}${typeLinksConst}
+${apiConsts}${typesConst}${typeLinksConst}${extraConsts.length ? `\n${extraConsts.join('\n')}` : ''}
 </script>
 `;
 };
@@ -1204,7 +1322,7 @@ ${usage}
 
 ## ${t('examples')}
 
-${exampleBody}
+${exampleBody}${component.content?.[locale] ? `\n\n${component.content[locale]}\n` : ''}
 
 ${apiMarkdown(component, locale)}
 `;
@@ -1456,7 +1574,40 @@ const writeLocale = async (components, locale, extras = []) => {
   await writeFile(join(pagesDir, 'theme-customize.md'), themePage);
 };
 
-const writeMissing = async (components) => {
+const extraMissing = (extra) => {
+  const entries = [];
+  for (const fn of extra.api?.functions ?? []) {
+    if (fn.description && !fn.descriptionEn) entries.push([`api.${fn.name}`, fn.description]);
+    for (const param of fn.params) {
+      if (param.description && !param.descriptionEn) {
+        entries.push([`api.${fn.name}.params.${param.name}`, param.description]);
+      }
+    }
+    if (fn.returnsDescription && !fn.returnsDescriptionEn) {
+      entries.push([`api.${fn.name}.returns`, fn.returnsDescription]);
+    }
+  }
+  for (const type of extra.api?.types ?? []) {
+    if (type.description && !type.descriptionEn)
+      entries.push([`api.types.${type.name}`, type.description]);
+    for (const member of type.members) {
+      if (member.description && !member.descriptionEn) {
+        entries.push([`api.types.${type.name}.${member.name}`, member.description]);
+      }
+    }
+  }
+  return entries.length > 0
+    ? {
+        component: extra.slug,
+        category: extra.group,
+        dir: join(extra.group, basename(extra.dir)),
+        packageName: extra.name,
+        entries: entries.map(([key, source]) => ({ key, source })),
+      }
+    : undefined;
+};
+
+const writeMissing = async (components, extras = []) => {
   const missing = [];
   for (const component of components) {
     const translations = component.translations;
@@ -1484,6 +1635,8 @@ const writeMissing = async (components) => {
       });
     }
   }
+
+  missing.push(...extras.map(extraMissing).filter(Boolean));
 
   const missingPath = join(docsDir, 'i18n-missing.json');
   if (missing.length === 0) {
@@ -1514,28 +1667,822 @@ const loadExtras = async () => {
         slug: pkg.name.replace('@uilo/', ''),
         group: group.category,
         dir,
+        version: pkg.version,
+        since: pkg.uilo?.since,
         description: pkg.description ?? '',
+        api: await loadExtraApi(dir),
       });
     }
   }
+  attachExtraTypeLinks(extras);
   return extras;
+};
+
+/** 同页类型链接到本地锚点，跨包类型链接到对应页面的类型声明。 */
+const extraTypeClosure = (extra, index) => {
+  const queue = [];
+  const push = (text) => {
+    if (text) queue.push(...typeNames(text));
+  };
+  for (const fn of extra.api?.functions ?? []) {
+    for (const param of fn.params) push(param.type);
+    push(fn.returns);
+  }
+  for (const variable of extra.api?.variables ?? []) push(variable.type);
+  for (const cls of extra.api?.classes ?? []) {
+    for (const param of cls.params) push(param.type);
+    for (const member of cls.members) push(member.type);
+  }
+  for (const type of extra.api?.types ?? []) {
+    if (type.kind === 'type') push(type.typeText);
+    else for (const member of type.members) push(member.type);
+  }
+  const seen = new Set();
+  while (queue.length) {
+    const name = queue.shift();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const target = index.get(name)?.type;
+    if (!target) continue;
+    if (target.kind === 'type') push(target.typeText);
+    else for (const member of target.members) push(member.type);
+  }
+  for (const type of extra.api?.types ?? []) seen.add(type.name);
+  return seen;
+};
+
+const attachExtraTypeLinks = (extras) => {
+  const index = new Map();
+  for (const extra of extras) {
+    for (const type of extra.api?.types ?? []) {
+      if (!index.has(type.name)) index.set(type.name, { slug: extra.slug, type });
+    }
+  }
+  for (const extra of extras) {
+    const links = {};
+    for (const name of extraTypeClosure(extra, index)) {
+      const target = index.get(name);
+      if (!target) continue;
+      links[name] = target.slug === extra.slug ? `#type-${name}` : `./${target.slug}#type-${name}`;
+    }
+    extra.typeLinks = links;
+  }
+};
+
+const hasExport = (node) =>
+  node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+
+const docFor = (node) => {
+  const parsed = tsdoc(node);
+  return {
+    description: parsed.description,
+    en: parsed.en,
+    deprecated: parsed.tags.deprecated ?? '',
+    deprecatedEn: parsed.tags.deprecatedEn ?? '',
+    since: parsed.tags.since ?? '',
+    example: parsed.tags.example ?? '',
+    exampleEn: parsed.tags.exampleEn ?? '',
+    see: parsed.tags.see ?? '',
+    seeEn: parsed.tags.seeEn ?? '',
+  };
+};
+
+const inferredValueType = (initializer) => {
+  if (!initializer) return 'unknown';
+  if (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer)) {
+    return 'string';
+  }
+  if (ts.isNumericLiteral(initializer)) return 'number';
+  if (
+    initializer.kind === ts.SyntaxKind.TrueKeyword ||
+    initializer.kind === ts.SyntaxKind.FalseKeyword
+  ) {
+    return 'boolean';
+  }
+  if (ts.isArrayLiteralExpression(initializer)) return 'array';
+  if (ts.isObjectLiteralExpression(initializer)) return 'object';
+  return 'unknown';
+};
+
+const literalValue = (initializer) => {
+  if (!initializer) return '';
+  if (
+    ts.isStringLiteral(initializer) ||
+    ts.isNumericLiteral(initializer) ||
+    ts.isNoSubstitutionTemplateLiteral(initializer) ||
+    initializer.kind === ts.SyntaxKind.TrueKeyword ||
+    initializer.kind === ts.SyntaxKind.FalseKeyword
+  ) {
+    return initializer.getText();
+  }
+  return '';
+};
+
+const variableEntry = (name, declaration, doc, translations) => ({
+  name,
+  type: declaration.type?.getText() ?? inferredValueType(declaration.initializer),
+  value:
+    declaration.initializer?.getText().startsWith('{') ||
+    declaration.initializer?.getText().startsWith('[')
+      ? ''
+      : literalValue(declaration.initializer),
+  ...doc,
+  descriptionEn: translations[`api.variables.${name}`] ?? doc.en,
+});
+
+const enumTypeEntry = (node, translations) => {
+  const doc = docFor(node);
+  return {
+    name: node.name.text,
+    kind: 'enum',
+    typeText: '',
+    members: node.members.map((member, index) => {
+      const name = member.name.getText();
+      const memberDoc = docFor(member);
+      return {
+        name,
+        value: member.initializer?.getText() ?? String(index),
+        required: true,
+        default: '',
+        defaultEn: '',
+        description: memberDoc.description,
+        descriptionEn: translations[`api.enums.${node.name.text}.${name}`] ?? memberDoc.en,
+        deprecated: memberDoc.deprecated,
+      };
+    }),
+    ...doc,
+    descriptionEn: translations[`api.enums.${node.name.text}`] ?? doc.en,
+  };
+};
+
+const classEntry = (node, translations) => {
+  const doc = docFor(node);
+  const name = node.name?.text ?? 'default';
+  const constructor = node.members.find((member) => ts.isConstructorDeclaration(member));
+  const params = constructor
+    ? fnParameters(constructor.parameters, fnDoc(constructor)).map((param) => ({
+        ...param,
+        descriptionEn:
+          translations[`api.classes.${name}.params.${param.name}`] ?? param.descriptionEn,
+      }))
+    : [];
+  const members = node.members
+    .filter(
+      (member) =>
+        member.name && (ts.isMethodDeclaration(member) || ts.isPropertyDeclaration(member)),
+    )
+    .map((member) => {
+      const memberDoc = docFor(member);
+      const memberKey = member.name.getText();
+      return {
+        name: memberKey,
+        kind: ts.isMethodDeclaration(member) ? 'method' : 'property',
+        type: member.type?.getText() ?? 'unknown',
+        description: memberDoc.description,
+        descriptionEn: translations[`api.classes.${name}.${memberKey}`] ?? memberDoc.en,
+      };
+    });
+  const signature = `new ${name}(${params
+    .map((param) => `${param.name}${param.optional ? '?' : ''}: ${param.type}`)
+    .join(', ')})`;
+  return {
+    name,
+    signature,
+    params,
+    members,
+    ...doc,
+    descriptionEn: translations[`api.classes.${name}`] ?? doc.en,
+  };
+};
+
+/** 参数与返回值说明沿用 TSDoc：`@param` / `@paramEn`，`@returns` / `@returnsEn`。 */
+const fnDoc = (node) => {
+  const doc = node.jsDoc?.[0];
+  const params = {};
+  const paramsEn = {};
+  let returns = '';
+  let returnsEn = '';
+  for (const tag of doc?.tags ?? []) {
+    const name = tag.tagName.text;
+    const text = typeof tag.comment === 'string' ? tag.comment.trim() : '';
+    if (name === 'param') {
+      const key = tag.name?.getText?.() ?? '';
+      if (key) params[key] = text;
+    } else if (name === 'paramEn') {
+      const [key, ...rest] = text.split(/\s+/);
+      if (key) paramsEn[key] = rest.join(' ');
+    } else if (name === 'returns' || name === 'return') {
+      returns = text;
+    } else if (name === 'returnsEn') {
+      returnsEn = text;
+    }
+  }
+  return { params, paramsEn, returns, returnsEn };
+};
+
+const inferredParamType = (param) => {
+  if (param.type) return param.type.getText();
+  const initializer = param.initializer;
+  if (!initializer) return 'unknown';
+  if (ts.isStringLiteral(initializer) || ts.isNoSubstitutionTemplateLiteral(initializer)) {
+    return 'string';
+  }
+  if (ts.isNumericLiteral(initializer)) return 'number';
+  if (
+    initializer.kind === ts.SyntaxKind.TrueKeyword ||
+    initializer.kind === ts.SyntaxKind.FalseKeyword
+  ) {
+    return 'boolean';
+  }
+  return 'unknown';
+};
+
+const fnParameters = (parameters, docs) =>
+  parameters.map((param) => {
+    const name = param.name.getText();
+    return {
+      name,
+      type: inferredParamType(param),
+      optional: Boolean(param.questionToken || param.initializer),
+      default: param.initializer?.getText() ?? '',
+      description: docs.params[name] ?? '',
+      descriptionEn: docs.paramsEn[name] ?? '',
+    };
+  });
+
+const fnEntry = (name, node, { docs, docNode = node, translations = {} }) => {
+  const doc = docFor(docNode);
+  return {
+    name,
+    typeParameters: node.typeParameters?.map((param) => param.getText()).join(', ') ?? '',
+    params: fnParameters(node.parameters, docs).map((param) => ({
+      ...param,
+      descriptionEn: translations[`api.${name}.params.${param.name}`] ?? param.descriptionEn,
+    })),
+    returns: node.type?.getText() ?? '',
+    returnsDescription: docs.returns,
+    returnsDescriptionEn: translations[`api.${name}.returns`] ?? docs.returnsEn,
+    ...doc,
+    descriptionEn: translations[`api.${name}`] ?? doc.en,
+  };
+};
+
+const typeEntry = (node, kind, typeText, translations) => {
+  const doc = docFor(node);
+  return {
+    name: node.name.text,
+    kind,
+    typeText,
+    members:
+      kind === 'interface'
+        ? interfaceMembers(node).map((member) => ({
+            ...member,
+            descriptionEn:
+              translations[`api.types.${node.name.text}.${member.name}`] ?? member.descriptionEn,
+          }))
+        : [],
+    ...doc,
+    descriptionEn: translations[`api.types.${node.name.text}`] ?? doc.en,
+  };
+};
+
+const collectExtraApi = (source, api, translations) => {
+  source.forEachChild((node) => {
+    if (ts.isInterfaceDeclaration(node) && hasExport(node)) {
+      if (api.types.has(node.name.text)) return;
+      api.types.set(node.name.text, typeEntry(node, 'interface', '', translations));
+      return;
+    }
+    if (ts.isTypeAliasDeclaration(node) && hasExport(node)) {
+      if (api.types.has(node.name.text)) return;
+      api.types.set(node.name.text, typeEntry(node, 'type', node.type.getText(), translations));
+      return;
+    }
+    if (ts.isEnumDeclaration(node) && hasExport(node)) {
+      if (api.types.has(node.name.text)) return;
+      api.types.set(node.name.text, enumTypeEntry(node, translations));
+      return;
+    }
+    if (ts.isClassDeclaration(node) && hasExport(node)) {
+      const entry = classEntry(node, translations);
+      if (api.classes.has(entry.name)) return;
+      api.classes.set(entry.name, entry);
+      return;
+    }
+    if (ts.isFunctionDeclaration(node) && node.name && hasExport(node)) {
+      if (api.functions.has(node.name.text)) return;
+      api.functions.set(
+        node.name.text,
+        fnEntry(node.name.text, node, { docs: fnDoc(node), translations }),
+      );
+      return;
+    }
+    if (!ts.isVariableStatement(node) || !hasExport(node)) return;
+    for (const declaration of node.declarationList.declarations) {
+      const name = declaration.name.getText();
+      if (api.functions.has(name)) continue;
+      const initializer = declaration.initializer;
+      const type = declaration.type;
+      const signature =
+        type && ts.isFunctionTypeNode(type)
+          ? type
+          : initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))
+            ? initializer
+            : undefined;
+      if (!signature) {
+        if (!api.variables.has(name)) {
+          api.variables.set(name, variableEntry(name, declaration, docFor(node), translations));
+        }
+        continue;
+      }
+      api.functions.set(
+        name,
+        fnEntry(name, signature, { docs: fnDoc(node), docNode: node, translations }),
+      );
+    }
+  });
+};
+
+const loadEntryExports = async (dir) => {
+  const files = new Set(await typeFiles(join(dir, 'src')));
+  let pkg = {};
+  try {
+    pkg = JSON.parse(await read(join(dir, 'package.json')));
+  } catch {
+    pkg = {};
+  }
+  const entries = [];
+  const exportsField = pkg.exports && typeof pkg.exports === 'object' ? pkg.exports : {};
+  for (const [key, value] of Object.entries(exportsField)) {
+    if (key.endsWith('.css')) continue;
+    const target = typeof value === 'string' ? value : value.import;
+    if (typeof target !== 'string' || !target.includes('/dist/')) continue;
+    const rel = target.replace(/^\.\/dist\//, '').replace(/\.js$/, '');
+    const candidates = [join(dir, 'src', `${rel}.ts`), join(dir, 'src', rel, 'index.ts')];
+    const entry = candidates.find((file) => files.has(file));
+    if (entry) entries.push(entry);
+  }
+  const fallback = join(dir, 'src', 'index.ts');
+  if (!entries.length && files.has(fallback)) entries.push(fallback);
+  if (!entries.length) return new Set();
+
+  const names = new Set();
+  const visit = async (file) => {
+    const text = await read(file).catch(() => '');
+    if (!text.trim()) return;
+    const source = parseSource(file, text);
+    for (const statement of source.statements) {
+      if (ts.isExportDeclaration(statement) && statement.moduleSpecifier) {
+        if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
+        const spec = statement.moduleSpecifier.text;
+        if (!spec.startsWith('.')) continue;
+        const base = resolve(dirname(file), spec);
+        const target = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')].find(
+          (candidate) => files.has(candidate),
+        );
+        if (!target) continue;
+        if (!statement.exportClause) {
+          await visit(target);
+        } else if (ts.isNamedExports(statement.exportClause)) {
+          for (const element of statement.exportClause.elements) {
+            names.add(element.propertyName?.text ?? element.name.text);
+          }
+        }
+        continue;
+      }
+      if (!hasExport(statement)) continue;
+      if (statement.name?.text) {
+        names.add(statement.name.text);
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          names.add(declaration.name.getText());
+        }
+      }
+    }
+  };
+  for (const entry of entries) await visit(entry);
+  return names;
+};
+
+const loadExtraApi = async (dir) => {
+  const api = { functions: new Map(), types: new Map(), variables: new Map(), classes: new Map() };
+  const translations = await loadTranslations(dir);
+  const entryExports = await loadEntryExports(dir);
+  const keep = (name) => entryExports.size === 0 || entryExports.has(name);
+  for (const file of await typeFiles(join(dir, 'src'))) {
+    if (file.endsWith('.vue')) continue;
+    const text = await read(file).catch(() => '');
+    if (!text.trim()) continue;
+    collectExtraApi(parseSource(file, text), api, translations);
+  }
+  return {
+    functions: [...api.functions.values()].filter((item) => keep(item.name)),
+    types: [...api.types.values()].filter((item) => keep(item.name)),
+    variables: [...api.variables.values()].filter((item) => keep(item.name)),
+    classes: [...api.classes.values()].filter((item) => keep(item.name)),
+  };
+};
+
+const extraGroupLabel = (group, locale) =>
+  EXTRA_GROUPS.find((item) => item.category === group)?.label[locale] ?? group;
+
+const extraRepo = (name) => `https://github.com/UiloOrg/${name.replace(/^@[^/]+\//, '')}`;
+
+const isProse = (block) => {
+  const value = block.trim();
+  return value !== '' && !/^(?:[#>*|]|```|\d+\.|-\s)/.test(value);
+};
+
+/** 文档源首段是描述，其余是正文；文档源不含 H1、语言切换、文档链接与安装段。 */
+const splitContent = (source) => {
+  const blocks = source.split(/\n{2,}/);
+  const index = blocks.findIndex(isProse);
+  if (index < 0) return { description: '', body: source };
+  return {
+    description: blocks[index].trim(),
+    body: [...blocks.slice(0, index), ...blocks.slice(index + 1)].join('\n\n').trim(),
+  };
+};
+
+const readExtraContent = async (extra, locale) => {
+  const file = join(extra.dir, 'content', `${locale}.md`);
+  const source = await read(file).catch(() => '');
+  if (!source.trim()) {
+    throw new Error(`[docs] ${extra.name} 缺少文档源 content/${locale}.md；请先补充文档源再生成`);
+  }
+  return splitContent(source.trim());
+};
+
+const installBlock = (locale, packageName) =>
+  `## ${text(locale, 'install')}\n\n\`\`\`bash\npnpm add ${packageName}\n\`\`\``;
+
+const extraSignature = (fn) => {
+  const generic = fn.typeParameters ? `<${fn.typeParameters}>` : '';
+  const params = fn.params
+    .map((param) => `${param.name}${param.optional ? '?' : ''}: ${param.type}`)
+    .join(', ');
+  return `${fn.name}${generic}(${params})${fn.returns ? `: ${fn.returns}` : ''}`;
+};
+
+/** 英文缺翻译时留空而不是回退中文，避免英文文档混入中文。 */
+const localizedTypes = (types, locale) =>
+  locale === 'en-US'
+    ? types.map((type) => ({
+        ...type,
+        description: '',
+        descriptionEn: type.descriptionEn || '',
+        members: type.members.map((member) => ({
+          ...member,
+          description: '',
+          descriptionEn: member.descriptionEn || '',
+        })),
+      }))
+    : types;
+
+const localizedParams = (params, locale) =>
+  params.map((param) => ({
+    ...param,
+    description: locale === 'en-US' ? '' : param.description,
+    descriptionEn: locale === 'en-US' ? param.descriptionEn || '' : param.descriptionEn,
+  }));
+
+const localizedMeta = (item, locale) =>
+  locale === 'en-US'
+    ? { deprecated: item.deprecatedEn, example: item.exampleEn, see: item.seeEn }
+    : { deprecated: item.deprecated, example: item.example, see: item.see };
+
+const docMetaMarkdown = (item, locale) => {
+  const t = (key) => text(locale, key);
+  const meta = localizedMeta(item, locale);
+  const blocks = [];
+  if (meta.deprecated) blocks.push(`**${t('deprecated')}**：${meta.deprecated}`);
+  if (item.since) blocks.push(`**${t('sinceLabel')}**：${item.since}`);
+  if (meta.example) blocks.push(`**${t('example')}**：\n\n${meta.example}`);
+  if (meta.see) blocks.push(`**${t('see')}**：${meta.see}`);
+  return blocks;
+};
+
+const descriptionOfEntry = (item, locale) =>
+  locale === 'en-US' ? item.descriptionEn : item.description;
+
+const variableTable = (variables, locale) => {
+  const t = (key) => text(locale, key);
+  return table(
+    [t('variable'), t('type'), t('value'), t('description')],
+    variables.map((variable) => [
+      `\`${variable.name}\``,
+      `\`${variable.type}\``,
+      variable.value ? `\`${variable.value}\`` : '—',
+      descriptionOfEntry(variable, locale) || '—',
+    ]),
+  );
+};
+
+const classMarkdown = (classes, locale) => {
+  const t = (key) => text(locale, key);
+  const blocks = [];
+  for (const cls of classes) {
+    blocks.push(`#### \`${cls.name}\``);
+    blocks.push(`\`\`\`ts\n${cls.signature}\n\`\`\``);
+    const description = descriptionOfEntry(cls, locale);
+    if (description) blocks.push(description);
+    blocks.push(...docMetaMarkdown(cls, locale));
+    if (cls.params.length) {
+      blocks.push(
+        table(
+          [t('param'), t('type'), t('default'), t('description')],
+          cls.params.map((param) => [
+            `\`${param.name}${param.optional ? '?' : ''}\``,
+            `\`${param.type}\``,
+            param.default ? `\`${param.default}\`` : '—',
+            descriptionOfEntry(param, locale) || '—',
+          ]),
+        ),
+      );
+    }
+    if (cls.members.length) {
+      blocks.push(
+        table(
+          [t('member'), t('type'), t('description')],
+          cls.members.map((member) => [
+            `\`${member.name}\``,
+            `\`${member.type}\``,
+            descriptionOfEntry(member, locale) || '—',
+          ]),
+        ),
+      );
+    }
+  }
+  return blocks;
+};
+
+const extraFunctionsMarkdown = (functions, locale) => {
+  const t = (key) => text(locale, key);
+  const blocks = [`### ${t('functions')}`];
+  for (const fn of functions) {
+    blocks.push(`#### \`${fn.name}\``);
+    blocks.push(`\`\`\`ts\n${extraSignature(fn)}\n\`\`\``);
+    const description = descriptionOfEntry(fn, locale);
+    if (description) blocks.push(description);
+    blocks.push(...docMetaMarkdown(fn, locale));
+    if (fn.params.length) {
+      blocks.push(
+        table(
+          [t('param'), t('type'), t('default'), t('description')],
+          fn.params.map((param) => [
+            `\`${param.name}${param.optional ? '?' : ''}\``,
+            `\`${param.type}\``,
+            param.default ? `\`${param.default}\`` : '—',
+            descriptionOfEntry(param, locale) || '—',
+          ]),
+        ),
+      );
+    }
+    const returnsDescription = locale === 'en-US' ? fn.returnsDescriptionEn : fn.returnsDescription;
+    blocks.push(
+      `**${t('returns')}**：\`${fn.returns || 'void'}\`${returnsDescription ? ` — ${returnsDescription}` : ''}`,
+    );
+  }
+  return blocks;
+};
+
+const extraApiMarkdown = (extra, locale) => {
+  const t = (key) => text(locale, key);
+  const { functions = [], types = [], variables = [], classes = [] } = extra.api ?? {};
+  if (!functions.length && !types.length && !variables.length && !classes.length) return '';
+  const blocks = [`## ${t('api')}`];
+  if (functions.length) blocks.push(...extraFunctionsMarkdown(functions, locale));
+  if (variables.length) {
+    blocks.push(`### ${t('variables')}`, variableTable(variables, locale));
+  }
+  if (classes.length) {
+    blocks.push(`### ${t('classes')}`, ...classMarkdown(classes, locale));
+  }
+  if (types.length) blocks.push(...typesMarkdown(localizedTypes(types, locale), locale, 3));
+  return blocks.join('\n\n');
+};
+
+const functionApiView = (functions, locale) => {
+  const t = (key) => text(locale, key);
+  const blocks = [`### ${t('functions')}`];
+  const consts = [];
+  functions.forEach((fn, index) => {
+    blocks.push(`#### \`${fn.name}\``);
+    blocks.push(`\`\`\`ts\n${extraSignature(fn)}\n\`\`\``);
+    const description = descriptionOfEntry(fn, locale);
+    if (description) blocks.push(description);
+    blocks.push(...docMetaMarkdown(fn, locale));
+    consts.push(
+      `const fn${index}Params = [\n${localizedParams(fn.params, locale)
+        .map(
+          (param) =>
+            `  ${JSON.stringify({
+              name: param.name,
+              type: param.type,
+              required: !param.optional,
+              default: param.default,
+              description: param.description,
+              descriptionEn: param.descriptionEn,
+            })},`,
+        )
+        .join('\n')}\n]`,
+    );
+    consts.push(
+      `const fn${index}Returns = ${JSON.stringify({
+        type: fn.returns || 'void',
+        description: locale === 'en-US' ? '' : fn.returnsDescription,
+        descriptionEn: locale === 'en-US' ? fn.returnsDescriptionEn || '' : fn.returnsDescriptionEn,
+      })}`,
+    );
+    blocks.push(
+      `<FunctionTable :params="fn${index}Params" :returns="fn${index}Returns" :type-links="typeLinks" />`,
+    );
+  });
+  return { blocks, imports: ['FunctionTable'], consts };
+};
+
+const variableApiView = (variables, locale) => {
+  const t = (key) => text(locale, key);
+  const consts = [
+    `const values = [\n${variables
+      .map(
+        (variable) =>
+          `  ${JSON.stringify({
+            name: variable.name,
+            type: variable.type,
+            value: variable.value,
+            description: locale === 'en-US' ? '' : variable.description,
+            descriptionEn:
+              locale === 'en-US' ? variable.descriptionEn || '' : variable.descriptionEn,
+          })},`,
+      )
+      .join('\n')}\n]`,
+  ];
+  return {
+    blocks: [`### ${t('variables')}`, `<ValueTable :values="values" :type-links="typeLinks" />`],
+    imports: ['ValueTable'],
+    consts,
+  };
+};
+
+const classApiView = (classes, locale) => {
+  const payload = classes.map((cls) => ({
+    name: cls.name,
+    signature: cls.signature,
+    description: locale === 'en-US' ? '' : cls.description,
+    descriptionEn: locale === 'en-US' ? cls.descriptionEn || '' : cls.descriptionEn,
+    deprecated: cls.deprecated,
+    deprecatedEn: cls.deprecatedEn,
+    since: cls.since,
+    params: localizedParams(cls.params, locale).map((param) => ({
+      name: param.name,
+      type: param.type,
+      required: !param.optional,
+      default: param.default,
+      description: param.description,
+      descriptionEn: param.descriptionEn,
+    })),
+    members: cls.members.map((member) => ({
+      name: member.name,
+      type: member.type,
+      description: locale === 'en-US' ? '' : member.description,
+      descriptionEn: locale === 'en-US' ? member.descriptionEn || '' : member.descriptionEn,
+    })),
+  }));
+  return {
+    blocks: [
+      `### ${text(locale, 'classes')}`,
+      `<ClassTable :classes="classes" :type-links="typeLinks" />`,
+    ],
+    imports: ['ClassTable'],
+    consts: [
+      `const classes = [\n${payload.map((item) => `  ${JSON.stringify(item)},`).join('\n')}\n]`,
+    ],
+  };
+};
+
+const typeApiView = (types, locale) => ({
+  blocks: [`<TypesTable :types="types" :type-links="typeLinks" />`],
+  imports: ['TypesTable'],
+  consts: [
+    `const types = [\n${localizedTypes(types, locale)
+      .map((item) => `  ${JSON.stringify(item)},`)
+      .join('\n')}\n]`,
+  ],
+});
+
+const extraApiView = (extra, locale) => {
+  const { functions = [], types = [], variables = [], classes = [] } = extra.api ?? {};
+  const views = [];
+  if (functions.length) views.push(functionApiView(functions, locale));
+  if (variables.length) views.push(variableApiView(variables, locale));
+  if (classes.length) views.push(classApiView(classes, locale));
+  if (types.length) views.push(typeApiView(types, locale));
+  if (!views.length) return { blocks: [], imports: [], consts: [] };
+  return {
+    blocks: [`## ${text(locale, 'api')}`, ...views.flatMap((view) => view.blocks)],
+    imports: [...new Set(views.flatMap((view) => view.imports))],
+    consts: [
+      ...views.flatMap((view) => view.consts),
+      `const typeLinks = ${JSON.stringify(extra.typeLinks ?? {})}`,
+    ],
+  };
+};
+
+const renderExtraPage = async (extra, locale) => {
+  const t = (key) => text(locale, key);
+  const vp = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
+  const title = extra.title?.[locale] ?? extra.name;
+  const since = extra.since ?? extra.version ?? '0.1.0';
+  const { description, body } = await readExtraContent(extra, locale);
+  const view = extraApiView(extra, locale);
+  const blocks = view.blocks;
+  const imports = [...new Set(['DocLink', ...view.imports])];
+  const script = `\n\n<script setup>\n${imports
+    .map((name) => `import ${name} from '${vp}/components/${name}.vue'`)
+    .join('\n')}\n${view.consts.join('\n')}\n</script>`;
+
+  return `---
+title: ${title} ${extra.name}
+---
+
+# ${title} ${extra.name}
+
+${description}
+
+<p class="component-meta">${extraGroupLabel(extra.group, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.name)}">${t('source')}</DocLink></p>
+
+${installBlock(locale, extra.name)}
+
+${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
+`;
+};
+
+const renderExtraReadme = async (extra, locale) => {
+  const t = (key) => text(locale, key);
+  const title = extra.title?.[locale] ?? extra.name;
+  const repo = extraRepo(extra.name);
+  const repoLabel = repo.replace('https://github.com/', '');
+  const docsUrl = readmeDocsUrl(locale, extra.slug);
+  const since = extra.since ?? extra.version ?? '0.1.0';
+  const { description, body } = await readExtraContent(extra, locale);
+
+  return `# ${title} ${extra.name}
+
+${readmeLanguageSwitch(locale, repo)}
+
+> ${t('generatedExtra')}
+
+${description}
+
+- ${t('category')}：${extraGroupLabel(extra.group, locale)}
+- ${t('since')}：${since}
+- ${t('repo')}：[${repoLabel}](${repo})
+- ${t('docs')}：[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})
+
+${installBlock(locale, extra.name)}
+
+${body}
+
+${extraApiMarkdown(extra, locale)}
+`;
 };
 
 const writeExtras = async (extras) => {
   for (const locale of LOCALES) {
     const pagesDir =
       locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
-    const readmeName = README_NAMES[locale] ?? 'README.md';
     for (const extra of extras) {
-      const body = (
-        await read(join(extra.dir, readmeName)).catch(() => read(join(extra.dir, 'README.md')))
-      )
-        .replace(/^- (?:Documentation|文档)[:：].*\n/m, '')
-        .trim();
-      const page = `---\ntitle: "${extra.title?.[locale] ?? extra.name}"\n---\n\n${body}\n`;
-      await writeFile(join(pagesDir, `${extra.slug}.md`), page);
+      await writeFile(join(pagesDir, `${extra.slug}.md`), await renderExtraPage(extra, locale));
     }
   }
+};
+
+const loadStandaloneExtra = async () => {
+  const pkgFile = join(root, 'package.json');
+  let pkg;
+  try {
+    pkg = JSON.parse(await read(pkgFile));
+  } catch {
+    return undefined;
+  }
+  if (typeof pkg.uilo?.name === 'string') return undefined;
+  const group = basename(dirname(root));
+  const member = basename(root);
+  if (!EXTRA_GROUPS.some((item) => item.category === group && item.members.includes(member))) {
+    return undefined;
+  }
+  return {
+    name: pkg.name,
+    title: pkg.uilo?.titles ?? {},
+    slug: pkg.name.replace('@uilo/', ''),
+    group,
+    dir: root,
+    version: pkg.version,
+    since: pkg.uilo?.since,
+    description: pkg.description ?? '',
+    api: await loadExtraApi(root),
+  };
 };
 
 const writeSidebar = async (components, extras) => {
@@ -1565,11 +2512,21 @@ const formatReadme = (dir) => {
 };
 
 const main = async () => {
+  const extra = standalone ? await loadStandaloneExtra() : undefined;
   const components = await loadComponents();
   const componentName = componentOption;
   if (standalone) {
+    if (extra) {
+      for (const locale of LOCALES) {
+        const readmeName = README_NAMES[locale] ?? 'README.md';
+        await writeFile(join(extra.dir, readmeName), await renderExtraReadme(extra, locale));
+      }
+      formatReadme(extra.dir);
+      console.log(`[docs] 生成 ${extra.name} 的 README`);
+      return;
+    }
     const component = components[0];
-    if (!component) throw new Error('[docs] 未找到组件');
+    if (!component) throw new Error('[docs] 未找到组件或非组件文档源');
     for (const locale of LOCALES) {
       const readmeName = README_NAMES[locale] ?? 'README.md';
       await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
@@ -1600,7 +2557,7 @@ const main = async () => {
   const extras = await loadExtras();
   for (const locale of LOCALES) await writeLocale(components, locale, extras);
   await writeExtras(extras);
-  await writeMissing(components);
+  await writeMissing(components, extras);
   await writeSidebar(components, extras);
   console.log(`[docs] 生成 ${components.length} 个组件的中英文文档与 README`);
 };

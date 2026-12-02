@@ -197,6 +197,148 @@ defineProps<Props>();
   assert.match(zh, /#### `SubComponents`/);
 });
 
+test('withDefaults values take precedence over TSDoc defaults', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface Props {
+  /** 是否禁用。 */
+  disabled?: boolean;
+  /** 文案。 */
+  label?: string;
+  /** 数量。 */
+  count?: number;
+  /** 列表。 */
+  items?: string[];
+  /** 配置。 */
+  config?: { nested: boolean };
+  /** 选项。 */
+  options?: string[];
+  /** 预设。 */
+  presets?: { value: number }[];
+  /** 子组件。 */
+  subComponents?: Record<string, unknown>;
+  /**
+   * 尺寸。
+   * @default 'tsdoc-size'
+   */
+  size?: string;
+}
+
+export interface Emits {}
+
+export interface Slots {}
+`,
+  );
+  await writeFile(
+    join(root, 'src', 'UDemo.vue'),
+    `<script setup lang="ts">
+const props = withDefaults(defineProps<Props>(), {
+  disabled: false,
+  label: 'hello',
+  count: 3,
+  items: ['a', 'b'],
+  config: { nested: true },
+  options: () => [],
+  presets: () => [{ value: 1 }],
+  subComponents: () => ({}),
+  size: 'real-size',
+});
+</script>
+
+<template><div /></template>
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /`false`/);
+  assert.match(zh, /`'hello'`/);
+  assert.match(zh, /`3`/);
+  assert.match(zh, /`\['a', 'b'\]`/);
+  assert.match(zh, /`\{ nested: true \}`/);
+  assert.match(zh, /`\[\]`/);
+  assert.match(zh, /`\[\{ value: 1 \}\]`/);
+  assert.match(zh, /`\{\}`/);
+  assert.match(zh, /`'real-size'`/);
+  assert.doesNotMatch(zh, /tsdoc-size/);
+});
+
+test('withDefaults are applied per API group without mixing components', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'demo.types.ts'),
+    `export interface UAlphaProps {
+  /** 值。 */
+  value?: string;
+}
+
+export interface UBetaProps {
+  /** 值。 */
+  value?: string;
+}
+
+export interface Emits {}
+`,
+  );
+  await writeFile(
+    join(root, 'src', 'UAlpha.vue'),
+    `<script setup lang="ts">
+withDefaults(defineProps<UAlphaProps>(), { value: 'alpha' });
+</script>
+
+<template><div /></template>
+`,
+  );
+  await writeFile(
+    join(root, 'src', 'UBeta.vue'),
+    `<script setup lang="ts">
+withDefaults(defineProps<UBetaProps>(), { value: 'beta' });
+</script>
+
+<template><div /></template>
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  const alpha = zh.slice(zh.indexOf('### UAlpha'), zh.indexOf('### UBeta'));
+  const beta = zh.slice(zh.indexOf('### UBeta'));
+  assert.match(alpha, /`'alpha'`/);
+  assert.doesNotMatch(alpha, /`'beta'`/);
+  assert.match(beta, /`'beta'`/);
+  assert.doesNotMatch(beta, /`'alpha'`/);
+});
+
+test('withDefaults are serialized into aggregate docs pages', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeFile(
+    join(component, 'src', 'UDemo.vue'),
+    `<script setup lang="ts">
+withDefaults(defineProps<Props>(), { disabled: true });
+</script>
+
+<template><div /></template>
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const page = await readFile(join(docs, 'zh-CN', 'components', 'demo.md'), 'utf8');
+  assert.match(page, /"default":"true"/);
+});
+
 test('multi-API components use the unified PropsTable per group', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -602,12 +744,13 @@ export interface Slots {}
 });
 
 const writeExtra = async (root, member, content, source = '') => {
-  const dir = join(root, 'commons', member);
+  const dir = join(root, member);
+  const name = member.split('/').pop();
   await mkdir(join(dir, 'content'), { recursive: true });
   await writeFile(
     join(dir, 'package.json'),
     JSON.stringify({
-      name: `@uilo/kit-${member}`,
+      name: `@uilo/kit-${name}`,
       version: '0.1.2',
       description: '包描述。',
       uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
@@ -653,7 +796,7 @@ test('extras pages are generated from the content source with the component skel
   t.after(() => rm(root, { recursive: true, force: true }));
   const docs = join(root, 'docs');
   await mkdir(join(docs, '.vitepress'), { recursive: true });
-  await writeExtra(root, 'style', extraContent());
+  await writeExtra(root, 'commons/style', extraContent());
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
@@ -681,7 +824,7 @@ test('extras pages are generated from the content source with the component skel
 test('extras README is generated from the content source', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  await writeExtra(root, 'style', extraContent());
+  await writeExtra(root, 'commons/style', extraContent());
   const dir = join(root, 'commons', 'style');
 
   execFileSync('node', [generate, '--root', dir, '--standalone']);
@@ -708,6 +851,33 @@ test('extras README is generated from the content source', async (t) => {
   assert.match(zh, /## 安装/);
   assert.match(zh, /## 内容/);
   assert.match(zh, /自动生成，请修改包内 `content\/zh-CN\.md`/);
+});
+
+test('overlay extra is grouped under functions', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(root, 'functions/overlay', extraContent());
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const sidebar = JSON.parse(await readFile(join(docs, '.vitepress', 'sidebar.json'), 'utf8'));
+  const links = (sections, text) =>
+    sections.find((section) => section.text === text)?.items.map((item) => item.link) ?? [];
+  assert.ok(links(sidebar['zh-CN'], '前端函数').includes('/zh-CN/components/kit-overlay'));
+  assert.ok(!links(sidebar['zh-CN'], '基础能力').includes('/zh-CN/components/kit-overlay'));
+  assert.ok(links(sidebar['en-US'], 'Functions').includes('/components/kit-overlay'));
+  assert.ok(!links(sidebar['en-US'], 'Foundations').includes('/components/kit-overlay'));
+
+  const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-overlay.md'), 'utf8');
+  assert.match(zh, /前端函数 · 起始版本 0\.1\.2/);
+
+  execFileSync('node', [generate, '--root', join(root, 'functions', 'overlay'), '--standalone']);
+  assert.match(
+    await readFile(join(root, 'functions', 'overlay', 'README.md'), 'utf8'),
+    /Category：Functions/,
+  );
 });
 
 test('extras without a content source fail with a clear error', async (t) => {
@@ -771,7 +941,7 @@ test('extras API and types are generated from TSDoc', async (t) => {
   await mkdir(join(docs, '.vitepress'), { recursive: true });
   await writeExtra(
     root,
-    'style',
+    'commons/style',
     extraContent(),
     `export interface WidgetOptions {
   /** 组件尺寸。 */
@@ -832,7 +1002,7 @@ test('extras API translations come from en-US.json', async (t) => {
   await mkdir(join(docs, '.vitepress'), { recursive: true });
   await writeExtra(
     root,
-    'style',
+    'commons/style',
     extraContent(),
     `/** 创建组件。 */
 export const createWidget = (): string => 'widget';
@@ -859,7 +1029,7 @@ test('extras types link across packages', async (t) => {
   await mkdir(join(docs, '.vitepress'), { recursive: true });
   await writeExtra(
     root,
-    'style',
+    'commons/style',
     extraContent(),
     `export interface StyleOptions {
   size?: SharedSize;
@@ -868,7 +1038,7 @@ test('extras types link across packages', async (t) => {
 export const styleName = 'style';
 `,
   );
-  await writeExtra(root, 'config', {
+  await writeExtra(root, 'commons/config', {
     en: `Shared config.
 
 ## Usage

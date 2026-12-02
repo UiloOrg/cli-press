@@ -319,7 +319,7 @@ const THEME_DOCS = {
 const EXTRA_GROUPS = [
   {
     category: 'commons',
-    members: ['style', 'config', 'overlay'],
+    members: ['style', 'config'],
     label: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
   },
   {
@@ -329,7 +329,7 @@ const EXTRA_GROUPS = [
   },
   {
     category: 'functions',
-    members: ['clipboard', 'canvas', 'script', 'env', 'location', 'i18n'],
+    members: ['clipboard', 'canvas', 'script', 'env', 'location', 'i18n', 'overlay'],
     label: { 'zh-CN': '前端函数', 'en-US': 'Functions' },
   },
 ];
@@ -383,6 +383,121 @@ const scopeParams = (member) => {
     }));
 };
 
+const visitNodes = (node, visit) => {
+  visit(node);
+  node.forEachChild((child) => visitNodes(child, visit));
+};
+
+const propTypeNames = (typeNode) => {
+  if (!typeNode) return [];
+  const names = new Set();
+  visitNodes(typeNode, (node) => {
+    if (ts.isTypeReferenceNode(node)) names.add(node.typeName.getText().split('.').pop());
+  });
+  return [...names];
+};
+
+const quoteDefault = (value) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
+const formatDefaultObject = (value) => {
+  const entries = value.properties
+    .map((property) => {
+      if (ts.isPropertyAssignment(property)) {
+        return `${memberName(property)}: ${formatDefaultValue(property.initializer)}`;
+      }
+      if (ts.isShorthandPropertyAssignment(property)) return property.name.getText();
+      if (ts.isSpreadAssignment(property)) return `...${property.expression.getText()}`;
+      return '';
+    })
+    .filter(Boolean);
+  return entries.length ? `{ ${entries.join(', ')} }` : '{}';
+};
+
+const formatDefaultValue = (node) => {
+  const value = unwrapExpression(node);
+  if (!value) return '';
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+    return quoteDefault(value.text);
+  }
+  if (ts.isNumericLiteral(value)) return value.text;
+  if (value.kind === ts.SyntaxKind.TrueKeyword) return 'true';
+  if (value.kind === ts.SyntaxKind.FalseKeyword) return 'false';
+  if (value.kind === ts.SyntaxKind.NullKeyword) return 'null';
+  if (ts.isIdentifier(value) && value.text === 'undefined') return '';
+  if (value.kind === ts.SyntaxKind.UndefinedKeyword) return '';
+  if (ts.isArrayLiteralExpression(value)) {
+    return `[${value.elements.map((element) => formatDefaultValue(element)).join(', ')}]`;
+  }
+  if (ts.isObjectLiteralExpression(value)) return formatDefaultObject(value);
+  if (ts.isArrowFunction(value)) return formatDefaultValue(value.body);
+  if (ts.isBlock(value)) {
+    const [statement] = value.statements;
+    if (value.statements.length === 1 && ts.isReturnStatement(statement) && statement.expression) {
+      return formatDefaultValue(statement.expression);
+    }
+    return value.getText();
+  }
+  return value.getText();
+};
+
+const parseDefaultProps = (value) => {
+  const defaults = new Map();
+  const object = unwrapExpression(value);
+  if (!object || !ts.isObjectLiteralExpression(object)) return defaults;
+  for (const property of object.properties) {
+    if (ts.isPropertyAssignment(property)) {
+      defaults.set(memberName(property), formatDefaultValue(property.initializer));
+    } else if (ts.isShorthandPropertyAssignment(property)) {
+      defaults.set(memberName(property), property.name.getText());
+    }
+  }
+  return defaults;
+};
+
+const isWithDefaultsCall = (node) =>
+  ts.isCallExpression(node) &&
+  node.expression.getText() === 'withDefaults' &&
+  node.arguments.length >= 2;
+
+const parseSfcDefaults = (text) => {
+  const source = parseSource('sfc.ts', text);
+  const defaults = new Map();
+  visitNodes(source, (node) => {
+    if (!isWithDefaultsCall(node)) return;
+    const defineProps = node.arguments[0];
+    if (!ts.isCallExpression(defineProps) || defineProps.expression.getText() !== 'defineProps') {
+      return;
+    }
+    const values = parseDefaultProps(node.arguments[1]);
+    if (values.size === 0) return;
+    for (const name of propTypeNames(defineProps.typeArguments?.[0])) {
+      defaults.set(name, values);
+    }
+  });
+  return defaults;
+};
+
+/** 每个 SFC 单独解析，默认值按 Props 类型名归档，避免多组件同名 prop 串值。 */
+const loadSfcDefaults = async (dir, preferredVue = '') => {
+  const srcDir = join(dir, 'src');
+  const files = (await readdir(srcDir).catch(() => []))
+    .filter((file) => file.endsWith('.vue'))
+    .sort((a, b) => {
+      const preferred = `${preferredVue}.vue`;
+      if (a === preferred) return -1;
+      if (b === preferred) return 1;
+      return a.localeCompare(b);
+    });
+  const defaults = new Map();
+  for (const file of files) {
+    const text = sfcScriptSource(await read(join(srcDir, file)).catch(() => ''));
+    for (const [name, values] of parseSfcDefaults(text)) {
+      if (!defaults.has(name)) defaults.set(name, values);
+    }
+  }
+  return defaults;
+};
+
 const interfaceMembers = (node, withParams = false) =>
   node
     ? node.members
@@ -417,6 +532,7 @@ const parseApiGroups = (source) => {
     return [
       {
         name: '',
+        propsType: 'Props',
         props: interfaceMembers(interfaces.get('Props')),
         events: interfaceMembers(interfaces.get('Emits')),
         slots: interfaceMembers(interfaces.get('Slots'), true),
@@ -438,12 +554,27 @@ const parseApiGroups = (source) => {
   const sharedExpose = shared('Expose');
   return prefixes.map((prefix) => ({
     name: prefix.startsWith('U') ? prefix : `U${prefix}`,
+    propsType: `${prefix}Props`,
     props: interfaceMembers(interfaces.get(`${prefix}Props`)),
     events: interfaceMembers(interfaces.get(`${prefix}Emits`) ?? interfaces.get(sharedEvents)),
     slots: interfaceMembers(interfaces.get(`${prefix}Slots`) ?? interfaces.get(sharedSlots), true),
     expose: interfaceMembers(interfaces.get(`${prefix}Expose`) ?? interfaces.get(sharedExpose)),
   }));
 };
+
+const applyPropDefaults = (groups, defaultsByType) =>
+  groups.map((group) => {
+    const defaults = defaultsByType.get(group.propsType);
+    if (!defaults) return group;
+    return {
+      ...group,
+      props: group.props.map((item) =>
+        defaults.has(item.name)
+          ? { ...item, default: defaults.get(item.name), defaultEn: defaults.get(item.name) }
+          : item,
+      ),
+    };
+  });
 
 const unwrapExpression = (node) => {
   let current = node;
@@ -891,7 +1022,10 @@ const loadComponent = async (dir, category = '') => {
   if (!contentZh && contentEn) {
     throw new Error(`[docs] ${dirName} 缺少 content/zh-CN.md`);
   }
-  const apiGroups = parseApiGroups(source);
+  const apiGroups = applyPropDefaults(
+    parseApiGroups(source),
+    await loadSfcDefaults(dir, meta.name),
+  );
   const primary = apiGroups[0] ?? { props: [], events: [], slots: [], expose: [] };
   const extraApi = await loadExtraApi(dir);
 

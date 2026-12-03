@@ -2597,7 +2597,9 @@ const renderExtraPage = async (extra, locale) => {
   const view = extraApiView(extra, locale);
   const blocks = view.blocks;
   const exampleView = renderExtraExamples(extra, locale);
-  const imports = [...new Set(['DocLink', 'ExampleBlock', ...view.imports])];
+  const imports = [
+    ...new Set(['DocLink', ...(exampleView.markdown ? ['ExampleBlock'] : []), ...view.imports]),
+  ];
   const script = `\n\n<script setup>\n${imports
     .map((name) => `import ${name} from '${vp}/components/${name}.vue'`)
     .join(

@@ -853,6 +853,68 @@ test('extras README is generated from the content source', async (t) => {
   assert.match(zh, /自动生成，请修改包内 `content\/zh-CN\.md`/);
 });
 
+test('extras examples are rendered on the page and README', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(root, 'functions/canvas', extraContent());
+  const dir = join(root, 'functions', 'canvas');
+  await mkdir(join(dir, 'examples'), { recursive: true });
+  await writeFile(
+    join(dir, 'examples', 'BasicDemo.vue'),
+    '<template><div>渲染图片</div></template>\n',
+  );
+  await writeFile(
+    join(dir, 'examples', 'BasicDemo.en-US.vue'),
+    '<template><div>Render image</div></template>\n',
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', docs]);
+
+  const en = await readFile(join(docs, 'components', 'kit-canvas.md'), 'utf8');
+  assert.match(en, /## Examples\n\n<ExampleBlock :source="exampleSource1" :playground="false">/);
+  assert.match(
+    en,
+    /import Example1 from '\.\.\/\.\.\/packages\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue'/,
+  );
+  assert.match(
+    en,
+    /import exampleSource1 from '\.\.\/\.\.\/packages\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue\?raw'/,
+  );
+  assert.match(en, /<Example1 \/>/);
+
+  const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-canvas.md'), 'utf8');
+  assert.match(zh, /## 示例/);
+  assert.match(zh, /examples\/BasicDemo\.vue'/);
+
+  execFileSync('node', [generate, '--root', dir, '--standalone']);
+
+  const readme = await readFile(join(dir, 'README.md'), 'utf8');
+  assert.match(readme, /## Examples\n\n```vue\n<template><div>Render image<\/div><\/template>/);
+  const readmeZh = await readFile(join(dir, 'README.zh-CN.md'), 'utf8');
+  assert.match(readmeZh, /## 示例\n\n```vue\n<template><div>渲染图片<\/div><\/template>/);
+});
+
+test('extras example with Chinese copy requires an English version', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const docs = join(root, 'docs');
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeExtra(root, 'functions/canvas', extraContent());
+  const dir = join(root, 'functions', 'canvas');
+  await mkdir(join(dir, 'examples'), { recursive: true });
+  await writeFile(
+    join(dir, 'examples', 'BasicDemo.vue'),
+    '<template><div>渲染图片</div></template>\n',
+  );
+
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--docs', docs], { stdio: 'pipe' }),
+    /必须提供 BasicDemo\.en-US\.vue/,
+  );
+});
+
 test('overlay extra is grouped under functions', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

@@ -986,14 +986,9 @@ const loadTypeSource = async (dir, preferredVue = '') => {
   return { file: join(srcDir, '__types__.ts'), text };
 };
 
-const loadComponent = async (dir, category = '') => {
+/** 组件与非组件包共用同一套示例目录约定：`<Key>.vue` 与 `<Key>.en-US.vue`。 */
+const loadExamples = async (dir, examplesOrder = []) => {
   const dirName = dir.split('/').pop();
-  const pkg = JSON.parse(await read(join(dir, 'package.json')));
-  const meta = await loadMeta(dir, category, explicitMetaPath).catch(() => undefined);
-  if (!meta) return undefined;
-  const typeSource = await loadTypeSource(dir, meta.name);
-  if (!typeSource) return undefined;
-  const source = parseSource(typeSource.file, typeSource.text);
   const examplesDir = join(dir, 'examples');
   const exampleFiles = (await readdir(examplesDir).catch(() => []))
     .filter((file) => file.endsWith('.vue'))
@@ -1007,7 +1002,6 @@ const loadComponent = async (dir, category = '') => {
     entry.files[localeMatch ? localeMatch[1] : 'default'] = file;
     exampleMap.set(key, entry);
   }
-  const examplesOrder = pkg.uilo?.examplesOrder ?? [];
   const orderIndex = new Map(examplesOrder.map((key, index) => [key, index]));
   // examplesOrder 完全控制顺序;未配置时基础用法默认排第一,其余按字母序
   const exampleRank = (key) => {
@@ -1033,6 +1027,18 @@ const loadComponent = async (dir, category = '') => {
       );
     }
   }
+  return { examples, exampleSources };
+};
+
+const loadComponent = async (dir, category = '') => {
+  const dirName = dir.split('/').pop();
+  const pkg = JSON.parse(await read(join(dir, 'package.json')));
+  const meta = await loadMeta(dir, category, explicitMetaPath).catch(() => undefined);
+  if (!meta) return undefined;
+  const typeSource = await loadTypeSource(dir, meta.name);
+  if (!typeSource) return undefined;
+  const source = parseSource(typeSource.file, typeSource.text);
+  const { examples, exampleSources } = await loadExamples(dir, pkg.uilo?.examplesOrder ?? []);
   const translations = await loadTranslations(dir);
   const contentZh = (await read(join(dir, 'content', 'zh-CN.md')).catch(() => '')).trim();
   const contentEn = (await read(join(dir, 'content', 'en-US.md')).catch(() => '')).trim();
@@ -1815,15 +1821,20 @@ const loadExtras = async () => {
         continue;
       }
       const pkg = JSON.parse(await read(pkgFile));
+      const { examples, exampleSources } = await loadExamples(dir, pkg.uilo?.examplesOrder ?? []);
       extras.push({
         name: pkg.name,
         title: pkg.uilo?.titles ?? {},
         slug: pkg.name.replace('@uilo/', ''),
         group: group.category,
+        member,
         dir,
         version: pkg.version,
         since: pkg.uilo?.since,
         description: pkg.description ?? '',
+        examples,
+        exampleSources,
+        translations: await loadTranslations(dir),
         api: await loadExtraApi(dir),
       });
     }
@@ -2543,6 +2554,40 @@ const extraApiView = (extra, locale) => {
   };
 };
 
+const renderExtraExamples = (extra, locale) => {
+  const examples = examplesFor(extra, locale);
+  if (!examples.length) return { markdown: '', imports: [] };
+  const depth = locale === DEFAULT_LOCALE ? '../../packages' : '../../../packages';
+  const imports = [];
+  const blocks = examples
+    .map(({ key, file }, index) => {
+      const id = index + 1;
+      const source = `${depth}/${extra.group}/${extra.member}/examples/${file}`;
+      imports.push(`import Example${id} from '${source}'`);
+      imports.push(`import exampleSource${id} from '${source}?raw'`);
+      const heading =
+        examples.length > 1 ? `### ${exampleTitle({ key }, locale, extra.translations)}\n\n` : '';
+      return `${heading}<ExampleBlock :source="exampleSource${id}" :playground="false">
+  <Example${id} />
+</ExampleBlock>`;
+    })
+    .join('\n\n');
+  return { markdown: `## ${text(locale, 'examples')}\n\n${blocks}`, imports };
+};
+
+const renderExtraReadmeExamples = (extra, locale) => {
+  const examples = examplesFor(extra, locale);
+  if (!examples.length) return '';
+  const blocks = examples
+    .map(({ key, source }) => {
+      const heading =
+        examples.length > 1 ? `### ${exampleTitle({ key }, locale, extra.translations)}\n\n` : '';
+      return `${heading}\`\`\`vue\n${source.trim()}\n\`\`\``;
+    })
+    .join('\n\n');
+  return `## ${text(locale, 'examples')}\n\n${blocks}`;
+};
+
 const renderExtraPage = async (extra, locale) => {
   const t = (key) => text(locale, key);
   const vp = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
@@ -2551,10 +2596,13 @@ const renderExtraPage = async (extra, locale) => {
   const { description, body } = await readExtraContent(extra, locale);
   const view = extraApiView(extra, locale);
   const blocks = view.blocks;
-  const imports = [...new Set(['DocLink', ...view.imports])];
+  const exampleView = renderExtraExamples(extra, locale);
+  const imports = [...new Set(['DocLink', 'ExampleBlock', ...view.imports])];
   const script = `\n\n<script setup>\n${imports
     .map((name) => `import ${name} from '${vp}/components/${name}.vue'`)
-    .join('\n')}\n${view.consts.join('\n')}\n</script>`;
+    .join(
+      '\n',
+    )}${exampleView.imports.length ? `\n${exampleView.imports.join('\n')}` : ''}\n${view.consts.join('\n')}\n</script>`;
 
   return `---
 title: ${title} ${extra.name}
@@ -2568,7 +2616,7 @@ ${description}
 
 ${installBlock(locale, extra.name)}
 
-${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
+${exampleView.markdown ? `${exampleView.markdown}\n\n` : ''}${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
 `;
 };
 
@@ -2580,6 +2628,7 @@ const renderExtraReadme = async (extra, locale) => {
   const docsUrl = readmeDocsUrl(locale, extra.slug);
   const since = extra.since ?? extra.version ?? '0.1.0';
   const { description, body } = await readExtraContent(extra, locale);
+  const examples = renderExtraReadmeExamples(extra, locale);
 
   return `# ${title} ${extra.name}
 
@@ -2596,7 +2645,7 @@ ${description}
 
 ${installBlock(locale, extra.name)}
 
-${body}
+${examples ? `${examples}\n\n` : ''}${body}
 
 ${extraApiMarkdown(extra, locale)}
 `;
@@ -2626,15 +2675,20 @@ const loadStandaloneExtra = async () => {
   if (!EXTRA_GROUPS.some((item) => item.category === group && item.members.includes(member))) {
     return undefined;
   }
+  const { examples, exampleSources } = await loadExamples(root, pkg.uilo?.examplesOrder ?? []);
   return {
     name: pkg.name,
     title: pkg.uilo?.titles ?? {},
     slug: pkg.name.replace('@uilo/', ''),
     group,
+    member,
     dir: root,
     version: pkg.version,
     since: pkg.uilo?.since,
     description: pkg.description ?? '',
+    examples,
+    exampleSources,
+    translations: await loadTranslations(root),
     api: await loadExtraApi(root),
   };
 };

@@ -2567,7 +2567,7 @@ const renderExtraExamples = (extra, locale) => {
       imports.push(`import exampleSource${id} from '${source}?raw'`);
       const heading =
         examples.length > 1 ? `### ${exampleTitle({ key }, locale, extra.translations)}\n\n` : '';
-      return `${heading}<ExampleBlock :source="exampleSource${id}" :playground="false">
+      return `${heading}<ExampleBlock :source="exampleSource${id}" component="${extra.member}" example="${key}" :playground="false">
   <Example${id} />
 </ExampleBlock>`;
     })

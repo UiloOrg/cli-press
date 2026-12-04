@@ -874,7 +874,10 @@ test('extras examples are rendered on the page and README', async (t) => {
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
   const en = await readFile(join(docs, 'components', 'kit-canvas.md'), 'utf8');
-  assert.match(en, /## Examples\n\n<ExampleBlock :source="exampleSource1" :playground="false">/);
+  assert.match(
+    en,
+    /## Examples\n\n<ExampleBlock :source="exampleSource1" component="canvas" example="BasicDemo" :playground="false">/,
+  );
   assert.match(
     en,
     /import Example1 from '\.\.\/\.\.\/packages\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue'/,

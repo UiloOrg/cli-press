@@ -18,7 +18,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
-    "test:rules": "uilo-rules index --write && uilo-rules validate && uilo-rules check-rules && uilo-rules index --check"
+    "test:rules": "uilo-rules validate && uilo-rules check-rules && uilo-rules index --check",
+    "prepare": "simple-git-hooks",
+    "postinstall": "uilo-rules index --write"
   },
   "dependencies": {
     "typescript": "^5.7.2"

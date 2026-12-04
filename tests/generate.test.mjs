@@ -430,6 +430,7 @@ test('aggregate mode writes site pages but never component README', async (t) =>
   assert.ok(!(await readdir(root)).includes('README.md'));
   assert.match(await readFile(join(docs, 'components', 'index.md'), 'utf8'), /demo/);
   const overview = await readFile(join(docs, 'components', 'index.md'), 'utf8');
+  assert.match(overview, /^---\noutline: \[2, 3\]\n---/);
   assert.match(overview, /import GalleryPreview from '.+GalleryPreview\.vue'/);
   assert.match(overview, /<GalleryPreview><GalleryDemo \/><\/GalleryPreview>/);
   assert.match(overview, /class="component-card__link" href="\.\/demo"/);

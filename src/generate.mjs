@@ -349,7 +349,7 @@ const EXTRA_GROUPS = [
   },
   {
     category: 'functions',
-    members: ['clipboard', 'canvas', 'script', 'env', 'navigation', 'i18n', 'overlay'],
+    members: ['clipboard', 'canvas', 'script', 'env', 'navigation', 'i18n', 'overlay', 'unit'],
     label: { 'zh-CN': '前端函数', 'en-US': 'Functions' },
   },
 ];

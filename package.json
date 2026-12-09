@@ -1,6 +1,6 @@
 {
   "name": "@uilo/cli-docs",
-  "version": "0.2.0",
+  "version": "0.3.2",
   "description": "Uilo 组件文档生成与翻译",
   "type": "module",
   "bin": {

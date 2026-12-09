@@ -172,11 +172,11 @@ const THEME_DOCS = {
       },
       {
         title: '深浅色',
-        body: '通过 `setTheme` 切换系统、浅色或深色，传入 `persistKey` 可记住用户选择；`system` 模式会监听系统变化。',
+        body: '通过 `uiloConfig.set({ theme })` 切换系统、浅色或深色；创建实例时传 `persistThemeKey` 可记住用户选择，`system` 模式会监听系统变化。',
         code: [
           {
             lang: 'ts',
-            text: "import { setTheme } from '@uilo/kit-tokens';\n\nconst dispose = setTheme('system', { persistKey: 'uilo-theme' });\nsetTheme('dark');\ndispose();",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({ theme: 'system' });\nuiloConfig.set({ theme: 'dark' });",
           },
         ],
         note: '首屏防闪烁：在应用脚本前根据 `localStorage` 与 `prefers-color-scheme` 写入 `data-theme`。',
@@ -191,7 +191,7 @@ const THEME_DOCS = {
           },
           {
             lang: 'ts',
-            text: "import { setBrand } from '@uilo/kit-tokens';\n\nsetBrand('acme');",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({ brand: 'acme' });",
           },
         ],
       },
@@ -213,26 +213,26 @@ const THEME_DOCS = {
       {
         title: '完整变量列表',
         body: '右侧面板就是完整的 token 列表，可直接可视化调整并导出；逐键说明、浅色默认值、深色覆盖与 JSON Schema 见 `@uilo/kit-tokens` 的 [`docs/tokens.md`](https://github.com/UiloOrg/kit-tokens/blob/main/docs/tokens.md)。',
-        note: '导入配置使用导出的 JSON，或在代码中调用 `setTokens(payload.tokens, { reset: true })`。',
+        note: '导入配置使用导出的 JSON，或先 `uiloConfig.reset()` 再 `uiloConfig.set({ tokens: payload.tokens })`。',
       },
       {
         title: '如何定制主题',
-        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。联动关系由项目配置文件决定，面板按配置提示与填充；代码中使用 `setTokens` 统一覆盖：',
+        body: '点击页面右侧的「定制主题」浮动按钮展开面板，逐项修改设计变量；所有改动会立即写入文档站根元素，组件与页面同步更新。联动关系由项目配置文件决定，面板按配置提示与填充；代码中使用 `uiloConfig.set({ tokens })` 统一覆盖：',
         code: [
           {
             lang: 'ts',
-            text: "import { setTokens } from '@uilo/kit-tokens';\n\nsetTokens({\n  'color-action-primary': '#7c3aed',\n  'radius-md': '10px',\n});",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({\n  tokens: {\n    'color-action-primary': '#7c3aed',\n    'radius-md': '10px',\n  },\n});",
           },
         ],
-        note: '键名可省略 `--uilo-` 前缀；需要成对恢复的临时覆盖用 `applyTokens`。深浅色切换用 `setTheme`。',
+        note: '键名可省略 `--uilo-` 前缀；需要成对恢复的临时覆盖用 `createUiloConfig({ tokens: ... })` 并在结束时 `dispose()`；深浅色切换用 `uiloConfig.set({ theme })`。',
       },
       {
         title: '如何导入主题配置',
-        body: '在面板中点击「导入配置」选择导出的 JSON，即可恢复整套变量；也可以读取文件后交给 `setTokens`：',
+        body: '在面板中点击「导入配置」选择导出的 JSON，即可恢复整套变量；也可以读取文件后重置并写入 tokens：',
         code: [
           {
             lang: 'ts',
-            text: "import theme from './uilo-theme.json';\n\nsetTokens(theme.tokens, { reset: true });",
+            text: "import theme from './uilo-theme.json';\n\nuiloConfig.reset();\nuiloConfig.set({ tokens: theme.tokens });",
           },
         ],
         note: '导出文件结构为 `{ "version": 1, "tokens": { "--uilo-color-brand-600": "#7c3aed" } }`，导入同时接受扁平的变量映射。',
@@ -267,11 +267,11 @@ const THEME_DOCS = {
       },
       {
         title: 'Light and dark',
-        body: 'Use `setTheme` to follow the system, force light or dark, and persist the choice with `persistKey`; `system` mode listens for system changes.',
+        body: 'Use `uiloConfig.set({ theme })` to follow the system, force light or dark; pass `persistThemeKey` when creating the instance to persist the choice, and `system` mode listens for system changes.',
         code: [
           {
             lang: 'ts',
-            text: "import { setTheme } from '@uilo/kit-tokens';\n\nconst dispose = setTheme('system', { persistKey: 'uilo-theme' });\nsetTheme('dark');\ndispose();",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({ theme: 'system' });\nuiloConfig.set({ theme: 'dark' });",
           },
         ],
         note: 'Avoid the first-paint flash by writing `data-theme` before the app script using `localStorage` and `prefers-color-scheme`.',
@@ -286,7 +286,7 @@ const THEME_DOCS = {
           },
           {
             lang: 'ts',
-            text: "import { setBrand } from '@uilo/kit-tokens';\n\nsetBrand('acme');",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({ brand: 'acme' });",
           },
         ],
       },
@@ -308,26 +308,26 @@ const THEME_DOCS = {
       {
         title: 'Full token list',
         body: 'The right-side panel is the full token list and can be adjusted visually and exported. Per-key descriptions, light defaults, dark overrides and the JSON Schema live in [`docs/tokens.md`](https://github.com/UiloOrg/kit-tokens/blob/main/docs/tokens.md) in `@uilo/kit-tokens`.',
-        note: 'Import a config from the exported JSON, or call `setTokens(payload.tokens, { reset: true })` in code.',
+        note: 'Import a config from the exported JSON, or call `uiloConfig.reset()` then `uiloConfig.set({ tokens: payload.tokens })` in code.',
       },
       {
         title: 'How to customize',
-        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. Relations come from project configuration and the panel follows them. Override tokens in code with `setTokens`:',
+        body: 'Open the panel with the “Customize theme” floating button on the right, then edit tokens one by one. Every change is written to the docs root element, so components and pages update instantly. Relations come from project configuration and the panel follows them. Override tokens in code with `uiloConfig.set({ tokens })`:',
         code: [
           {
             lang: 'ts',
-            text: "import { setTokens } from '@uilo/kit-tokens';\n\nsetTokens({\n  'color-action-primary': '#7c3aed',\n  'radius-md': '10px',\n});",
+            text: "import { uiloConfig } from '@uilo/kit-config';\n\nuiloConfig.set({\n  tokens: {\n    'color-action-primary': '#7c3aed',\n    'radius-md': '10px',\n  },\n});",
           },
         ],
-        note: 'Keys may omit the `--uilo-` prefix. Use `applyTokens` for paired temporary overrides and `setTheme` for light or dark mode.',
+        note: 'Keys may omit the `--uilo-` prefix. Use `createUiloConfig({ tokens: ... })` and call `dispose()` for paired temporary overrides; use `uiloConfig.set({ theme })` for light or dark mode.',
       },
       {
         title: 'How to import a theme',
-        body: 'Click “Import” in the panel and choose an exported JSON file to restore every token; you can also read the file and pass it to `setTokens`:',
+        body: 'Click “Import” in the panel and choose an exported JSON file to restore every token; you can also read the file, reset, and write the tokens:',
         code: [
           {
             lang: 'ts',
-            text: "import theme from './uilo-theme.json';\n\nsetTokens(theme.tokens, { reset: true });",
+            text: "import theme from './uilo-theme.json';\n\nuiloConfig.reset();\nuiloConfig.set({ tokens: theme.tokens });",
           },
         ],
         note: 'The export shape is `{ "version": 1, "tokens": { "--uilo-color-brand-600": "#7c3aed" } }`. A flat token map is accepted on import too.',
@@ -339,7 +339,7 @@ const THEME_DOCS = {
 const EXTRA_GROUPS = [
   {
     category: 'commons',
-    members: ['style', 'config'],
+    members: ['style', 'config', 'sub-components'],
     label: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
   },
   {
@@ -718,6 +718,17 @@ const loadTranslations = async (dir) => {
   return translations;
 };
 
+/** 组件与非组件统一：标题、描述取自 src/i18n 的 meta.title / meta.description。 */
+const extraTitles = (translations = {}) => ({
+  'zh-CN': translations['zh-CN.meta.title'] ?? '',
+  'en-US': translations['meta.title'] ?? '',
+});
+
+const extraDescriptions = (translations = {}, fallback = '') => ({
+  'zh-CN': translations['zh-CN.meta.description'] ?? fallback,
+  'en-US': translations['meta.description'] ?? '',
+});
+
 const slugOf = (name) =>
   name
     .replace(/^U/, '')
@@ -1074,6 +1085,7 @@ const loadComponent = async (dir, category = '') => {
     extraApi,
     flushExamples: pkg.uilo?.flushExamples === true,
     slug: slugOf(meta.name ?? pkg.name),
+    readmeBanner: pkg.uilo?.readmeBanner,
   };
 };
 
@@ -1413,6 +1425,30 @@ const README_DOCS_BASE = (process.env.UILO_DOCS_URL ?? 'https://uilo.dev').repla
 const readmeDocsUrl = (locale, slug) =>
   `${README_DOCS_BASE}${locale === SOURCE_LOCALE ? '/zh-CN' : ''}/components/${slug}`;
 
+const README_BANNER_WIDTH = 168;
+
+const readmeBannerUrl = (value) => {
+  if (typeof value !== 'string' || value.trim() === '') return '';
+  const url = value.trim();
+  return url.startsWith('/') ? `${README_DOCS_BASE}${url}` : url;
+};
+
+/** README 顶部品牌横幅：由 package.json 的 uilo.readmeBanner 配置，未配置时不输出。 */
+const readmeBanner = (banner, fallbackAlt) => {
+  if (!banner) return '';
+  const config = typeof banner === 'string' ? { light: banner } : banner;
+  if (!config || typeof config !== 'object') return '';
+  const light = readmeBannerUrl(config.light ?? config.src);
+  if (!light) return '';
+  const dark = readmeBannerUrl(config.dark);
+  const alt = escapeHtml(config.alt ?? fallbackAlt);
+  const width =
+    Number.isInteger(config.width) && config.width > 0 ? config.width : README_BANNER_WIDTH;
+  const image = `<img src="${escapeHtml(light)}" alt="${alt}" width="${width}" />`;
+  if (!dark) return `<p align="center">\n  ${image}\n</p>\n\n`;
+  return `<p align="center">\n  <picture>\n    <source media="(prefers-color-scheme: dark)" srcset="${escapeHtml(dark)}" />\n    ${image}\n  </picture>\n</p>\n\n`;
+};
+
 const readmeUsage = (component) =>
   `\`\`\`ts\nimport { ${component.meta.name} } from '${component.packageName}';\n\`\`\``;
 
@@ -1456,8 +1492,9 @@ const renderReadme = (component, locale) => {
   const category = CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category;
   const since = meta.since ?? '0.1.0';
   const title = `# ${meta.name} ${info.title}`;
+  const banner = readmeBanner(component.readmeBanner, meta.name);
 
-  return `${title}
+  return `${banner}${title}
 
 ${readmeLanguageSwitch(locale, repo)}
 
@@ -1620,7 +1657,7 @@ const renderExtraCard = (extra, locale) => `<div class="component-card">
   <div class="component-card__preview" aria-hidden="true"><ExtrasPreview slug="${extra.slug}" /></div>
   <div class="component-card__body">
     <div class="component-card__title">${escapeHtml(extra.title?.[locale] ?? extra.name)} <code title="${escapeHtml(extra.name)}">${escapeHtml(extra.name)}</code></div>
-    <p class="component-card__desc">${escapeHtml(extra.description.replace(/`/g, ''))}</p>
+    <p class="component-card__desc">${escapeHtml((extra.description?.[locale] ?? '').replace(/`/g, ''))}</p>
   </div>
   <a class="component-card__link" href="./${extra.slug}" aria-label="${escapeHtml(extra.title?.[locale] ?? extra.name)}"></a>
 </div>`;
@@ -1822,20 +1859,22 @@ const loadExtras = async () => {
       }
       const pkg = JSON.parse(await read(pkgFile));
       const { examples, exampleSources } = await loadExamples(dir, pkg.uilo?.examplesOrder ?? []);
+      const translations = await loadTranslations(dir);
       extras.push({
         name: pkg.name,
-        title: pkg.uilo?.titles ?? {},
+        title: extraTitles(translations),
         slug: pkg.name.replace('@uilo/', ''),
         group: group.category,
         member,
         dir,
         version: pkg.version,
         since: pkg.uilo?.since,
-        description: pkg.description ?? '',
+        description: extraDescriptions(translations, pkg.description ?? ''),
         examples,
         exampleSources,
-        translations: await loadTranslations(dir),
+        translations,
         api: await loadExtraApi(dir),
+        readmeBanner: pkg.uilo?.readmeBanner,
       });
     }
   }
@@ -2631,8 +2670,9 @@ const renderExtraReadme = async (extra, locale) => {
   const since = extra.since ?? extra.version ?? '0.1.0';
   const { description, body } = await readExtraContent(extra, locale);
   const examples = renderExtraReadmeExamples(extra, locale);
+  const banner = readmeBanner(extra.readmeBanner, extra.name);
 
-  return `# ${title} ${extra.name}
+  return `${banner}# ${title} ${extra.name}
 
 ${readmeLanguageSwitch(locale, repo)}
 
@@ -2678,20 +2718,22 @@ const loadStandaloneExtra = async () => {
     return undefined;
   }
   const { examples, exampleSources } = await loadExamples(root, pkg.uilo?.examplesOrder ?? []);
+  const translations = await loadTranslations(root);
   return {
     name: pkg.name,
-    title: pkg.uilo?.titles ?? {},
+    title: extraTitles(translations),
     slug: pkg.name.replace('@uilo/', ''),
     group,
     member,
     dir: root,
     version: pkg.version,
     since: pkg.uilo?.since,
-    description: pkg.description ?? '',
+    description: extraDescriptions(translations, pkg.description ?? ''),
     examples,
     exampleSources,
-    translations: await loadTranslations(root),
+    translations,
     api: await loadExtraApi(root),
+    readmeBanner: pkg.uilo?.readmeBanner,
   };
 };
 

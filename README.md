@@ -36,6 +36,28 @@ uilo-docs translate --docs docs
 - 中文是唯一源；英文缺失时写入 `docs/i18n-missing.json`。
 - README 结构同组件文档页：安装 → 使用 → 全部示例源码 → API。
 
+## README 品牌横幅
+
+在包 `package.json` 的 `uilo.readmeBanner` 配置后，生成的 README 顶部会展示品牌图；未配置时不输出：
+
+```json
+{
+  "uilo": {
+    "readmeBanner": {
+      "light": "/brand/lockup.svg",
+      "dark": "/brand/lockup-dark.svg",
+      "alt": "Product",
+      "width": 168
+    }
+  }
+}
+```
+
+- 字符串等价于只配置 `light`；`width` 默认 168，`alt` 默认包名。
+- 以 `/` 开头的地址按 `UILO_DOCS_URL` 拼成绝对地址，完整 URL 原样使用。
+- 配置 `dark` 时输出 `<picture>` + `prefers-color-scheme`，未配置时输出单个 `<img>`。
+- 组件与 commons / hooks / functions 共用同一配置，不区分生成模式。
+
 ## 规则
 
 - 解析 SFC `<script>` 的 TSDoc 与 `package.json.uilo`，类型写在组件 SFC 中。

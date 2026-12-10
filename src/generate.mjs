@@ -13,6 +13,15 @@ const option = (name) => {
 const standalone = process.argv.includes('--standalone');
 const explicitMetaPath = option('--meta');
 const componentOption = option('--component');
+const onlyOption = option('--only');
+const onlySet = onlyOption
+  ? new Set(
+      onlyOption
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+  : null;
 const root = resolve(option('--root') || process.cwd());
 const docsDir = resolve(option('--docs') || join(root, '..', 'docs'));
 const COMPONENT_CATEGORIES = [
@@ -1759,10 +1768,13 @@ ${themeImports.join('\n')}
 const writeLocale = async (components, locale, extras = []) => {
   const pagesDir =
     locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
-  await rm(pagesDir, { recursive: true, force: true });
+  if (!onlySet) {
+    await rm(pagesDir, { recursive: true, force: true });
+  }
   await mkdir(pagesDir, { recursive: true });
 
   for (const component of components) {
+    if (onlySet && !onlySet.has(`${component.category}/${component.dirName}`)) continue;
     await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
   }
 

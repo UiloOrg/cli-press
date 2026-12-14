@@ -386,7 +386,7 @@ const assertThemePage = (themePage) => {
   assert.match(themePage, /outline: \[2, 3\]/);
   assert.match(themePage, /## (设计变量（Tokens）|Design tokens)/);
   assert.match(themePage, /```css\n--uilo-color-action-primary/);
-  assert.match(themePage, /```ts\nimport \{ setTokens \}/);
+  assert.match(themePage, /```ts\nimport \{ uiloConfig \}/);
   assert.match(themePage, /<ThemeCustomizerPage>/);
   assert.match(themePage, /import ThemeCustomizerPage from '.+ThemeCustomizerPage\.vue'/);
   assert.match(themePage, /<GalleryPreview><GalleryDemo \/><\/GalleryPreview>/);
@@ -802,7 +802,7 @@ test('extras pages are generated from the content source with the component skel
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
   const en = await readFile(join(docs, 'components', 'kit-style.md'), 'utf8');
-  assert.match(en, /^---\ntitle: Sample ability @uilo\/kit-style\n---/);
+  assert.match(en, /^---\ntitle: "Sample ability @uilo\/kit-style"\n---/);
   assert.match(en, /# Sample ability @uilo\/kit-style/);
   assert.match(en, /Base styles for Uilo\./);
   assert.match(
@@ -815,7 +815,7 @@ test('extras pages are generated from the content source with the component skel
   assert.doesNotMatch(en, /^# @uilo\/kit-style$/m);
 
   const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-style.md'), 'utf8');
-  assert.match(zh, /^---\ntitle: 示例能力 @uilo\/kit-style\n---/);
+  assert.match(zh, /^---\ntitle: "示例能力 @uilo\/kit-style"\n---/);
   assert.match(zh, /# 示例能力 @uilo\/kit-style/);
   assert.match(zh, /基础能力 · 起始版本 0\.1\.2/);
   assert.match(zh, /## 安装\n\n```bash\npnpm add @uilo\/kit-style\n```/);
@@ -942,7 +942,7 @@ test('overlay extra is grouped under functions', async (t) => {
   execFileSync('node', [generate, '--root', join(root, 'functions', 'overlay'), '--standalone']);
   assert.match(
     await readFile(join(root, 'functions', 'overlay', 'README.md'), 'utf8'),
-    /Category：Functions/,
+    /Category: Functions/,
   );
 });
 

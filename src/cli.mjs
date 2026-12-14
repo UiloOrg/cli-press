@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-const command = process.argv[2];
+const argv = process.argv.slice(2);
+const command = argv[0];
 
 if (command === 'translate') {
   await import('./translate.mjs');
 } else {
-  await import('./generate.mjs');
+  const { runDocsCli } = await import('./generate.mjs');
+  await runDocsCli(argv);
 }

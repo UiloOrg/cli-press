@@ -3,27 +3,115 @@
 import { execFileSync } from 'node:child_process';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+import { loadUiloConfig, siteUrl as buildSiteUrl, validateUiloConfig } from '@uilo/config/docs';
+import ejs from 'ejs';
 import ts from 'typescript';
 
-const option = (name) => {
-  const index = process.argv.indexOf(name);
-  return index >= 0 ? process.argv[index + 1] : '';
+import { createPluginContext, runPlugins, writePluginOutputs } from './plugins.mjs';
+
+const readOption = (argv, name) => {
+  const index = argv.indexOf(name);
+  return index >= 0 ? (argv[index + 1] ?? '') : '';
 };
-const standalone = process.argv.includes('--standalone');
-const explicitMetaPath = option('--meta');
-const componentOption = option('--component');
-const onlyOption = option('--only');
-const onlySet = onlyOption
-  ? new Set(
-      onlyOption
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean),
-    )
-  : null;
-const root = resolve(option('--root') || process.cwd());
-const docsDir = resolve(option('--docs') || join(root, '..', 'docs'));
+const DOC_COMMANDS = new Set(['readme', 'check']);
+let standalone = false;
+let explicitMetaPath = '';
+let componentOption = '';
+let onlyOption = '';
+let onlySet = null;
+let root = resolve(process.cwd());
+let docsDir = resolve(root, '..', 'docs');
+let docsExplicit = false;
+let docCommand = '';
+let templateOption = '';
+let pageTemplateOption = '';
+let checkReadmes = false;
+let uiloLoaded;
+let packageConfig;
+let siteConfig;
+let configWarnings = [];
+let siteRoutes = {
+  component: 'components',
+  library: 'components',
+  cli: 'components',
+  guide: 'components',
+};
+
+export const configureDocs = (options = {}) => {
+  if (options.root !== undefined) root = resolve(options.root);
+  docsExplicit = options.docs !== undefined;
+  docsDir = resolve(options.docs ?? join(root, '..', 'docs'));
+  standalone = options.standalone ?? false;
+  explicitMetaPath = options.meta ?? '';
+  componentOption = options.component ?? '';
+  onlyOption = options.only ?? '';
+  onlySet = onlyOption
+    ? new Set(
+        onlyOption
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+      )
+    : null;
+  docCommand = options.command ?? '';
+  templateOption = options.template ?? '';
+  pageTemplateOption = options.pageTemplate ?? '';
+  checkReadmes = options.checkReadmes ?? false;
+  uiloLoaded = undefined;
+  packageConfig = undefined;
+  siteConfig = undefined;
+  configWarnings = [];
+  siteRoutes = {
+    component: 'components',
+    library: 'components',
+    cli: 'components',
+    guide: 'components',
+  };
+};
+
+export const parseArgs = (argv) => {
+  const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : '';
+  configureDocs({
+    root: readOption(argv, '--root') || process.cwd(),
+    docs: readOption(argv, '--docs') || undefined,
+    standalone: argv.includes('--standalone'),
+    meta: readOption(argv, '--meta'),
+    component: readOption(argv, '--component'),
+    only: readOption(argv, '--only'),
+    command: DOC_COMMANDS.has(command) ? command : '',
+    template: readOption(argv, '--template'),
+    pageTemplate: readOption(argv, '--page-template'),
+    checkReadmes: argv.includes('--readmes'),
+    dryRun: argv.includes('--dry-run'),
+  });
+  if (argv.includes('--check')) docCommand = 'check';
+};
+
+const ensureConfig = () => {
+  if (uiloLoaded) return uiloLoaded;
+  uiloLoaded = loadUiloConfig(root);
+  configWarnings = [...uiloLoaded.warnings];
+  if (uiloLoaded.error) throw new Error(`[docs] ${uiloLoaded.error}`);
+  const issues = validateUiloConfig(uiloLoaded.config);
+  if (issues.length) throw new Error(`[docs] ${issues.join('；')}`);
+  packageConfig = uiloLoaded.config.docs?.package ?? null;
+  siteConfig = uiloLoaded.config.docs?.site ?? null;
+  if (siteConfig) {
+    if (siteConfig.outDir && !docsExplicit) docsDir = resolve(root, siteConfig.outDir);
+    siteRoutes = { component: 'components', library: 'packages', cli: 'cli', guide: 'guide' };
+    Object.assign(siteRoutes, siteConfig.routes ?? {});
+  }
+  return uiloLoaded;
+};
+
+const configText = (value, locale) => {
+  if (typeof value === 'string') return locale === SOURCE_LOCALE ? value : '';
+  if (!value) return '';
+  return value[locale] ?? (locale === SOURCE_LOCALE ? value['zh-CN'] : '') ?? '';
+};
+
 const COMPONENT_CATEGORIES = [
   'basic',
   'form',
@@ -728,9 +816,9 @@ const loadTranslations = async (dir) => {
 };
 
 /** 组件与非组件统一：标题、描述取自 src/i18n 的 meta.title / meta.description。 */
-const extraTitles = (translations = {}) => ({
-  'zh-CN': translations['zh-CN.meta.title'] ?? '',
-  'en-US': translations['meta.title'] ?? '',
+const extraTitles = (translations = {}, fallback = {}) => ({
+  'zh-CN': translations['zh-CN.meta.title'] ?? fallback['zh-CN'] ?? '',
+  'en-US': translations['meta.title'] ?? fallback['en-US'] ?? '',
 });
 
 const extraDescriptions = (translations = {}, fallback = '') => ({
@@ -1050,15 +1138,26 @@ const loadExamples = async (dir, examplesOrder = []) => {
   return { examples, exampleSources };
 };
 
-const loadComponent = async (dir, category = '') => {
+const routeOf = (entry) => siteRoutes[entry.kind] ?? 'components';
+
+const defaultSitePath = (kind, slug) => `/${routeOf({ kind })}/${slug}`.replace(/^\/+/, '');
+
+const loadComponent = async (
+  dir,
+  category = '',
+  entryConfig = undefined,
+  metaPath = explicitMetaPath,
+) => {
   const dirName = dir.split('/').pop();
   const pkg = JSON.parse(await read(join(dir, 'package.json')));
-  const meta = await loadMeta(dir, category, explicitMetaPath).catch(() => undefined);
+  const packageName = pkg.name;
+  const meta = await loadMeta(dir, category, metaPath).catch(() => undefined);
   if (!meta) return undefined;
   const typeSource = await loadTypeSource(dir, meta.name);
   if (!typeSource) return undefined;
   const source = parseSource(typeSource.file, typeSource.text);
-  const { examples, exampleSources } = await loadExamples(dir, pkg.uilo?.examplesOrder ?? []);
+  const examplesOrder = entryConfig?.examplesOrder ?? pkg.uilo?.examplesOrder ?? [];
+  const { examples, exampleSources } = await loadExamples(dir, examplesOrder);
   const translations = await loadTranslations(dir);
   const contentZh = (await read(join(dir, 'content', 'zh-CN.md')).catch(() => '')).trim();
   const contentEn = (await read(join(dir, 'content', 'en-US.md')).catch(() => '')).trim();
@@ -1074,14 +1173,23 @@ const loadComponent = async (dir, category = '') => {
   );
   const primary = apiGroups[0] ?? { props: [], events: [], slots: [], expose: [] };
   const extraApi = await loadExtraApi(dir);
+  const normalizedMeta = {
+    ...meta,
+    name: entryConfig?.name ?? meta.name,
+    since: entryConfig?.since ?? meta.since,
+  };
+  const slug = entryConfig?.slug ?? slugOf(normalizedMeta.name ?? pkg.name);
 
   return {
+    kind: 'component',
+    group: category,
     category,
     dirName,
     dir,
-    packageName: pkg.name,
+    packageName,
     repo: `https://github.com/UiloOrg/${String(pkg.name).replace(/^@[^/]+\//, '')}`,
-    meta,
+    siteId: entryConfig?.siteId ?? packageConfig?.siteId,
+    meta: normalizedMeta,
     apiGroups,
     props: primary.props,
     events: primary.events,
@@ -1092,9 +1200,11 @@ const loadComponent = async (dir, category = '') => {
     translations,
     content: { 'zh-CN': contentZh, 'en-US': contentEn },
     extraApi,
-    flushExamples: pkg.uilo?.flushExamples === true,
-    slug: slugOf(meta.name ?? pkg.name),
-    readmeBanner: pkg.uilo?.readmeBanner,
+    flushExamples: entryConfig?.flushExamples ?? pkg.uilo?.flushExamples === true,
+    slug,
+    sitePath: entryConfig?.sitePath ?? defaultSitePath('component', slug),
+    templates: entryConfig?.templates,
+    readmeBanner: entryConfig?.readmeBanner ?? pkg.uilo?.readmeBanner,
   };
 };
 
@@ -1389,7 +1499,7 @@ ${serialize(expose, 'expose')}
 ]`;
 
   return `---
-title: ${meta.name} ${info.title}
+title: ${JSON.stringify(`${meta.name} ${info.title}`)}
 ---
 
 # ${meta.name} ${info.title}
@@ -1418,11 +1528,15 @@ ${apiSectionWithExtras}
 
 <script setup>
 ${exampleImports}
-import DocLink from '${vp}/components/DocLink.vue'
+${
+  siteConfig?.components === 'theme'
+    ? ''
+    : `import DocLink from '${vp}/components/DocLink.vue'
 import ExampleBlock from '${vp}/components/ExampleBlock.vue'
 import PropsTable from '${vp}/components/PropsTable.vue'${typesImport}${extraImports
-    .map((name) => `\nimport ${name} from '${vp}/components/${name}.vue'`)
-    .join('')}
+        .map((name) => `\nimport ${name} from '${vp}/components/${name}.vue'`)
+        .join('')}`
+}
 
 ${apiConsts}${typesConst}${typeLinksConst}${extraConsts.length ? `\n${extraConsts.join('\n')}` : ''}
 </script>
@@ -1431,8 +1545,15 @@ ${apiConsts}${typesConst}${typeLinksConst}${extraConsts.length ? `\n${extraConst
 
 const README_DOCS_BASE = (process.env.UILO_DOCS_URL ?? 'https://uilo.dev').replace(/\/+$/, '');
 
-const readmeDocsUrl = (locale, slug) =>
-  `${README_DOCS_BASE}${locale === SOURCE_LOCALE ? '/zh-CN' : ''}/components/${slug}`;
+const fieldLine = (locale, label, value) =>
+  `- ${label}${locale === SOURCE_LOCALE ? '：' : ': '}${value}`;
+
+const readmeDocsUrl = (locale, slug, entry) => {
+  const siteId = entry?.siteId ?? packageConfig?.siteId;
+  const sitePath = entry?.sitePath ?? packageConfig?.sitePath;
+  if (siteId && sitePath) return buildSiteUrl(siteId, sitePath, locale);
+  return `${README_DOCS_BASE}${locale === SOURCE_LOCALE ? '/zh-CN' : ''}/components/${slug}`;
+};
 
 const README_BANNER_WIDTH = 168;
 
@@ -1490,18 +1611,48 @@ const readmeLanguageSwitch = (locale, repo) => {
     : `${entry.current} | ${alternate}`;
 };
 
-const renderReadme = (component, locale) => {
+const resolveTemplateFile = (dir, file) => {
+  const absolute = resolve(dir, file);
+  const rootAbsolute = `${resolve(root)}${sep}`;
+  if (!absolute.startsWith(rootAbsolute)) {
+    throw new Error(`[docs] 模板必须位于仓库内：${file}`);
+  }
+  return absolute;
+};
+
+const renderTemplateFile = (file, data) => ejs.renderFile(file, data, { async: true });
+
+const renderReadme = async (component, locale) => {
   const t = (key) => text(locale, key);
   const { meta, packageName, repo } = component;
   const repoLabel = repo.replace('https://github.com/', '');
   const info = localized(meta, locale, component.translations);
   const usage = readmeUsage(component);
   const exampleBody = readmeExamples(component, locale);
-  const docsUrl = readmeDocsUrl(locale, component.slug);
+  const docsUrl = readmeDocsUrl(locale, component.slug, component);
   const category = CATEGORY_LABEL[meta.category]?.[locale] ?? meta.category;
   const since = meta.since ?? '0.1.0';
   const title = `# ${meta.name} ${info.title}`;
   const banner = readmeBanner(component.readmeBanner, meta.name);
+  const template = templateOption || component.templates?.readme;
+  if (template) {
+    return renderTemplateFile(resolveTemplateFile(component.dir, template), {
+      entry: component,
+      locale,
+      title: `${meta.name} ${info.title}`,
+      description: info.description,
+      content: component.content?.[locale] ?? '',
+      examples: exampleBody,
+      api: apiMarkdown(component, locale),
+      commands: '',
+      install: installBlock(locale, packageName),
+      languageSwitch: readmeLanguageSwitch(locale, repo),
+      banner,
+      docsUrl,
+      repo,
+      text: TEXT[locale],
+    });
+  }
 
   return `${banner}${title}
 
@@ -1511,10 +1662,10 @@ ${readmeLanguageSwitch(locale, repo)}
 
 ${info.description}
 
-- ${t('category')}：${category}
-- ${t('since')}：${since}
-- ${t('repo')}：[${repoLabel}](${repo})
-- ${t('docs')}：[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})
+${fieldLine(locale, t('category'), category)}
+${fieldLine(locale, t('since'), since)}
+${fieldLine(locale, t('repo'), `[${repoLabel}](${repo})`)}
+${fieldLine(locale, t('docs'), `[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})`)}
 
 ## ${t('install')}
 
@@ -1534,6 +1685,17 @@ ${apiMarkdown(component, locale)}
 `;
 };
 
+const categoryLabel = (group, locale) =>
+  siteConfig?.categories?.[group]?.label?.[locale] ??
+  EXTRA_GROUPS.find((item) => item.category === group)?.label?.[locale] ??
+  CATEGORY_LABEL[group]?.[locale] ??
+  group;
+
+const sidebarLink = (entry, locale) => {
+  const prefix = locale === DEFAULT_LOCALE ? '' : `/${locale}`;
+  return `${prefix}/${routeOf(entry)}/${entry.slug}`;
+};
+
 const sidebarFor = (components, locale, extras = []) => {
   const base = locale === DEFAULT_LOCALE ? '/components' : '/zh-CN/components';
   const categories = new Map();
@@ -1542,22 +1704,29 @@ const sidebarFor = (components, locale, extras = []) => {
     const items = categories.get(component.meta.category) ?? [];
     items.push({
       text: `${info.title} ${component.meta.name}`,
-      link: `${base}/${component.slug}`,
+      link: sidebarLink(component, locale),
     });
     categories.set(component.meta.category, items);
   }
   const groups = [...categories.entries()].map(([category, items]) => ({
-    text: CATEGORY_LABEL[category]?.[locale] ?? category,
+    text: categoryLabel(category, locale),
     items,
   }));
-  for (const group of EXTRA_GROUPS) {
-    const items = extras
-      .filter((extra) => extra.group === group.category)
-      .map((extra) => ({
-        text: extra.title?.[locale] ?? extra.name,
-        link: `${base}/${extra.slug}`,
-      }));
-    if (items.length) groups.push({ text: group.label[locale], items });
+  const extraGroups = new Map();
+  const extraLabels = new Map();
+  for (const extra of extras) {
+    if (!extraLabels.has(extra.group)) {
+      extraLabels.set(extra.group, extraGroupLabel(extra, locale));
+    }
+    const items = extraGroups.get(extra.group) ?? [];
+    items.push({
+      text: extra.title?.[locale] || extra.name,
+      link: sidebarLink(extra, locale),
+    });
+    extraGroups.set(extra.group, items);
+  }
+  for (const [group, items] of extraGroups) {
+    groups.push({ text: extraLabels.get(group), items });
   }
   const overview = {
     text: locale === SOURCE_LOCALE ? '概览' : 'Overview',
@@ -1578,7 +1747,7 @@ const sidebarFor = (components, locale, extras = []) => {
 const loadComponents = async () => {
   const components = [];
   if (standalone) {
-    const component = await loadComponent(root, '', explicitMetaPath);
+    const component = await loadComponent(root, '', packageConfig, explicitMetaPath);
     if (component) components.push(component);
   } else {
     for (const category of COMPONENT_CATEGORIES) {
@@ -1596,6 +1765,7 @@ const loadComponents = async () => {
         const component = await loadComponent(
           join(root, category, dir),
           category,
+          packageConfig,
           componentOption ? explicitMetaPath : '',
         );
         if (component) components.push(component);
@@ -1625,7 +1795,7 @@ const renderComponentCard = async (component, locale, context) => {
   const { t, depth, imports } = context;
   const info = localized(component.meta, locale, component.translations);
   const galleryName = locale === SOURCE_LOCALE ? 'GalleryDemo.vue' : 'GalleryDemo.en-US.vue';
-  const galleryFile = join(root, component.category, component.dirName, 'gallery', galleryName);
+  const galleryFile = join(component.dir, 'gallery', galleryName);
   const hasGallery = await access(galleryFile)
     .then(() => true)
     .catch(() => false);
@@ -1641,9 +1811,7 @@ const renderComponentCard = async (component, locale, context) => {
       `import ${previewAlias} from '${depth}/${component.category}/${component.dirName}/${examplePath}'`,
     );
   }
-  const indexSource = await read(
-    join(root, component.category, component.dirName, 'src', 'index.ts'),
-  ).catch(() => '');
+  const indexSource = await read(join(component.dir, 'src', 'index.ts')).catch(() => '');
   const callable = /export\s+(?:const|function)\s+(?:show|open)[A-Z]/.test(indexSource);
   const tag = callable ? `<span class="component-card__tag">${t('functionApi')}</span>` : '';
   const preview = examplePath
@@ -1672,6 +1840,18 @@ const renderExtraCard = (extra, locale) => `<div class="component-card">
 </div>`;
 
 const renderOverview = async (components, extras, locale) => {
+  const siteId = siteConfig?.siteId ?? 'kit';
+  if (siteId !== 'kit') {
+    const entries = [...components, ...extras];
+    const prefix = locale === DEFAULT_LOCALE ? '' : `/${locale}`;
+    const lines = [`# ${siteId}`, ''];
+    for (const entry of entries) {
+      const title = localized(entry.meta ?? {}, locale, entry.translations ?? {}).title;
+      const label = title || entry.title?.[locale] || entry.name || entry.slug;
+      lines.push(`- [${label}](${prefix}/${routeOf(entry)}/${entry.slug})`);
+    }
+    return { overview: `${lines.join('\n')}\n`, themePage: '' };
+  }
   const t = (key) => text(locale, key);
   const depth = locale === DEFAULT_LOCALE ? '../../packages' : '../../../packages';
   const vpDepth = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
@@ -1690,10 +1870,7 @@ const renderOverview = async (components, extras, locale) => {
   }
   for (const extra of extras) addCard(extra.group, renderExtraCard(extra, locale));
 
-  const labelOf = (group) => {
-    const extra = EXTRA_GROUPS.find((item) => item.category === group);
-    return extra ? extra.label[locale] : (CATEGORY_LABEL[group]?.[locale] ?? group);
-  };
+  const labelOf = (group) => categoryLabel(group, locale);
 
   const sections = [...groups.entries()]
     .map(
@@ -1765,26 +1942,60 @@ ${themeImports.join('\n')}
   return { overview, themePage };
 };
 
+const localeRoot = (locale) => join(docsDir, locale === DEFAULT_LOCALE ? '' : locale);
+
+const pageDirFor = (locale, entry) => join(localeRoot(locale), routeOf(entry));
+
+const pageFileFor = (locale, entry) => join(pageDirFor(locale, entry), `${entry.slug}.md`);
+
+const entryKey = (entry) =>
+  entry.kind === 'component'
+    ? `${entry.category}/${entry.dirName}`
+    : `${entry.group}/${entry.member}`;
+
 const writeLocale = async (components, locale, extras = []) => {
-  const pagesDir =
-    locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
+  const entries = [...components, ...extras];
+  const routes = new Set(entries.map(routeOf));
+  routes.add('components');
   if (!onlySet) {
-    await rm(pagesDir, { recursive: true, force: true });
+    for (const route of routes) {
+      await rm(join(localeRoot(locale), route), { recursive: true, force: true });
+    }
   }
-  await mkdir(pagesDir, { recursive: true });
+  for (const route of routes) {
+    await mkdir(join(localeRoot(locale), route), { recursive: true });
+  }
 
   for (const component of components) {
-    if (onlySet && !onlySet.has(`${component.category}/${component.dirName}`)) continue;
-    await writeFile(join(pagesDir, `${component.slug}.md`), renderPage(component, locale));
+    if (onlySet && !onlySet.has(entryKey(component))) continue;
+    await writeFile(pageFileFor(locale, component), renderPage(component, locale));
   }
 
   const { overview, themePage } = await renderOverview(components, extras, locale);
-  await writeFile(join(pagesDir, 'index.md'), overview);
-  await writeFile(join(pagesDir, 'theme-customize.md'), themePage);
+  const overviewDir = join(localeRoot(locale), 'components');
+  await writeFile(join(overviewDir, 'index.md'), overview);
+  await writeFile(join(overviewDir, 'theme-customize.md'), themePage);
 };
 
 const extraMissing = (extra) => {
   const entries = [];
+  const missingText = (value, key) => {
+    const source = typeof value === 'string' ? value : value?.[SOURCE_LOCALE];
+    const translated = typeof value === 'object' ? value?.[DEFAULT_LOCALE] : value;
+    if (source && !translated) entries.push([key, source]);
+  };
+  for (const command of extra.commands ?? []) {
+    missingText(command.summary, `cli.${command.name}.summary`);
+    for (const arg of command.args ?? []) {
+      missingText(arg.description, `cli.${command.name}.args.${arg.name}`);
+    }
+    for (const option of command.options ?? []) {
+      missingText(option.description, `cli.${command.name}.options.${option.name}`);
+    }
+    for (const example of command.examples ?? []) {
+      missingText(example.title, `cli.${command.name}.examples.${example.key}`);
+    }
+  }
   for (const fn of extra.api?.functions ?? []) {
     if (fn.description && !fn.descriptionEn) entries.push([`api.${fn.name}`, fn.description]);
     for (const param of fn.params) {
@@ -1858,6 +2069,40 @@ const writeMissing = async (components, extras = []) => {
   );
 };
 
+const loadExtraEntry = async (dir, { group, member, kind = 'library', config } = {}) => {
+  const pkg = JSON.parse(await read(join(dir, 'package.json')).catch(() => '{}'));
+  const packageName = pkg.name ?? config?.name ?? basename(dir);
+  const examplesOrder = config?.examplesOrder ?? pkg.uilo?.examplesOrder ?? [];
+  const { examples, exampleSources } = await loadExamples(dir, examplesOrder);
+  const translations = await loadTranslations(dir);
+  const name = config?.name ?? packageName;
+  const slug = config?.slug ?? String(packageName).replace('@uilo/', '');
+
+  return {
+    kind,
+    group,
+    packageName: pkg.name,
+    groupLabel: config?.category,
+    member: member ?? basename(dir),
+    name,
+    title: extraTitles(translations, pkg.uilo?.titles),
+    slug,
+    dir,
+    version: pkg.version,
+    since: config?.since ?? pkg.uilo?.since,
+    description: extraDescriptions(translations, pkg.description ?? ''),
+    sitePath: config?.sitePath ?? defaultSitePath(kind, slug),
+    siteId: config?.siteId ?? packageConfig?.siteId,
+    examples,
+    exampleSources,
+    translations,
+    api: await loadExtraApi(dir),
+    commands: config?.commands ?? [],
+    templates: config?.templates,
+    readmeBanner: config?.readmeBanner ?? pkg.uilo?.readmeBanner,
+  };
+};
+
 const loadExtras = async () => {
   const extras = [];
   for (const group of EXTRA_GROUPS) {
@@ -1869,29 +2114,94 @@ const loadExtras = async () => {
       } catch {
         continue;
       }
-      const pkg = JSON.parse(await read(pkgFile));
-      const { examples, exampleSources } = await loadExamples(dir, pkg.uilo?.examplesOrder ?? []);
-      const translations = await loadTranslations(dir);
-      extras.push({
-        name: pkg.name,
-        title: extraTitles(translations),
-        slug: pkg.name.replace('@uilo/', ''),
-        group: group.category,
-        member,
-        dir,
-        version: pkg.version,
-        since: pkg.uilo?.since,
-        description: extraDescriptions(translations, pkg.description ?? ''),
-        examples,
-        exampleSources,
-        translations,
-        api: await loadExtraApi(dir),
-        readmeBanner: pkg.uilo?.readmeBanner,
-      });
+      extras.push(await loadExtraEntry(dir, { group: group.category, member }));
     }
   }
   attachExtraTypeLinks(extras);
   return extras;
+};
+
+const loadSiteEntries = async () => {
+  ensureConfig();
+  if (!siteConfig) throw new Error('[docs] 缺少 docs.site 配置');
+  const entries = [];
+  const issues = [];
+
+  const addEntry = async (dir, member, group) => {
+    const child = loadUiloConfig(dir);
+    if (child.error) {
+      issues.push(`${member}：${child.error}`);
+      return;
+    }
+    const childConfig = child.config.docs?.package;
+    if (!childConfig) {
+      issues.push(`${member} 缺少 docs.package 配置`);
+      return;
+    }
+    try {
+      if (childConfig.kind === 'component') {
+        const component = await loadComponent(dir, group, childConfig);
+        if (component) entries.push(component);
+        else issues.push(`${member} 无法解析组件元数据或类型`);
+      } else {
+        entries.push(
+          await loadExtraEntry(dir, {
+            group,
+            member: basename(dir),
+            kind: childConfig.kind,
+            config: childConfig,
+          }),
+        );
+      }
+    } catch (error) {
+      issues.push(`${member}：${error.message}`);
+    }
+  };
+
+  for (const source of siteConfig.sources) {
+    const base = resolve(root, source.dir);
+    const hasPackage = await access(join(base, 'package.json'))
+      .then(() => true)
+      .catch(() => false);
+    if (hasPackage || loadUiloConfig(base).file) {
+      if (!siteConfig.ignore?.includes(source.dir)) {
+        await addEntry(base, source.dir, source.group);
+      }
+      continue;
+    }
+    let dirents;
+    try {
+      dirents = await readdir(base, { withFileTypes: true });
+    } catch {
+      issues.push(`source 不存在：${source.dir}`);
+      continue;
+    }
+    for (const dirent of dirents
+      .filter((item) => item.isDirectory())
+      .sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = `${source.dir}/${dirent.name}`;
+      if (siteConfig.ignore?.includes(rel)) continue;
+      const dir = join(base, dirent.name);
+      const hasPackage = await access(join(dir, 'package.json'))
+        .then(() => true)
+        .catch(() => false);
+      if (!hasPackage && !loadUiloConfig(dir).file) continue;
+      await addEntry(dir, rel, source.group);
+    }
+  }
+
+  if (issues.length) throw new Error(`[docs] ${issues.join('\n[docs] ')}`);
+  const components = entries.filter((entry) => entry.kind === 'component');
+  if (components.length) {
+    const typeIndex = await loadTypeIndex(root);
+    for (const component of components) {
+      const resolved = resolveTypes(component, typeIndex, components);
+      component.types = resolved.types;
+      component.typeLinks = resolved.links;
+    }
+  }
+  attachExtraTypeLinks(entries.filter((entry) => entry.kind !== 'component'));
+  return entries;
 };
 
 /** 同页类型链接到本地锚点，跨包类型链接到对应页面的类型声明。 */
@@ -2299,8 +2609,8 @@ const loadExtraApi = async (dir) => {
   };
 };
 
-const extraGroupLabel = (group, locale) =>
-  EXTRA_GROUPS.find((item) => item.category === group)?.label[locale] ?? group;
+const extraGroupLabel = (extra, locale) =>
+  configText(extra?.groupLabel, locale) || categoryLabel(extra?.group, locale);
 
 const extraRepo = (name) => `https://github.com/UiloOrg/${name.replace(/^@[^/]+\//, '')}`;
 
@@ -2324,6 +2634,9 @@ const readExtraContent = async (extra, locale) => {
   const file = join(extra.dir, 'content', `${locale}.md`);
   const source = await read(file).catch(() => '');
   if (!source.trim()) {
+    if (extra.kind === 'cli') {
+      return { description: configText(extra.description, locale), body: '' };
+    }
     throw new Error(`[docs] ${extra.name} 缺少文档源 content/${locale}.md；请先补充文档源再生成`);
   }
   return splitContent(source.trim());
@@ -2639,52 +2952,194 @@ const renderExtraReadmeExamples = (extra, locale) => {
   return `## ${text(locale, 'examples')}\n\n${blocks}`;
 };
 
+const COMMAND_TEXT = {
+  'zh-CN': {
+    commands: '命令',
+    usage: '用法',
+    arguments: '参数',
+    options: '选项',
+    required: '必填',
+    optional: '可选',
+    default: '默认值',
+    description: '说明',
+    examples: '示例',
+  },
+  'en-US': {
+    commands: 'Commands',
+    usage: 'Usage',
+    arguments: 'Arguments',
+    options: 'Options',
+    required: 'Required',
+    optional: 'Optional',
+    default: 'Default',
+    description: 'Description',
+    examples: 'Examples',
+  },
+};
+
+const commandText = (locale, key) => COMMAND_TEXT[locale]?.[key] ?? key;
+
+const commandDescription = (item, locale) => configText(item?.description ?? item?.summary, locale);
+
+const commandTable = (headers, rows) =>
+  table(headers, rows.length ? rows : [Array.from({ length: headers.length }, () => '—')]);
+
+const commandMarkdown = (extra, locale) => {
+  const commands = extra.commands ?? [];
+  if (!commands.length) return '';
+  const blocks = [`## ${commandText(locale, 'commands')}`];
+  for (const command of commands) {
+    blocks.push(`### \`${command.name}\``);
+    const summary = commandDescription(command, locale);
+    if (summary) blocks.push(summary);
+    const usage = command.usage ?? `${extra.name} ${command.name}`;
+    blocks.push(`**${commandText(locale, 'usage')}**：\`${usage}\``);
+    if (command.aliases?.length) {
+      blocks.push(`**Aliases**：${command.aliases.map((alias) => `\`${alias}\``).join(', ')}`);
+    }
+    if (command.args?.length) {
+      blocks.push(
+        commandTable(
+          [
+            commandText(locale, 'arguments'),
+            commandText(locale, 'required'),
+            commandText(locale, 'description'),
+          ],
+          command.args.map((arg) => [
+            `\`${arg.name}\``,
+            arg.required ? commandText(locale, 'required') : commandText(locale, 'optional'),
+            commandDescription(arg, locale) || '—',
+          ]),
+        ),
+      );
+    }
+    if (command.options?.length) {
+      blocks.push(
+        commandTable(
+          [
+            commandText(locale, 'options'),
+            'Type',
+            commandText(locale, 'default'),
+            commandText(locale, 'description'),
+          ],
+          command.options.map((option) => [
+            `\`${option.alias ? `${option.alias}, ` : ''}${option.name}\``,
+            option.type ?? 'string',
+            option.default ? `\`${option.default}\`` : '—',
+            commandDescription(option, locale) || '—',
+          ]),
+        ),
+      );
+    }
+    if (command.examples?.length) {
+      blocks.push(`#### ${commandText(locale, 'examples')}`);
+      for (const example of command.examples) {
+        const title = configText(example.title, locale);
+        if (title) blocks.push(title);
+        blocks.push(`\`\`\`${example.lang ?? 'bash'}\n${example.code}\n\`\`\``);
+      }
+    }
+  }
+  return blocks.join('\n\n');
+};
+
 const renderExtraPage = async (extra, locale) => {
   const t = (key) => text(locale, key);
   const vp = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
-  const title = extra.title?.[locale] ?? extra.name;
+  const title = extra.title?.[locale] || extra.name;
+  const heading = title === extra.name ? title : `${title} ${extra.name}`;
   const since = extra.since ?? extra.version ?? '0.1.0';
   const { description, body } = await readExtraContent(extra, locale);
   const view = extraApiView(extra, locale);
   const blocks = view.blocks;
   const exampleView = renderExtraExamples(extra, locale);
-  const imports = [
-    ...new Set(['DocLink', ...(exampleView.markdown ? ['ExampleBlock'] : []), ...view.imports]),
-  ];
+  const commandsMarkdown = commandMarkdown(extra, locale);
+  const install = extra.kind === 'guide' ? '' : installBlock(locale, extra.name);
+  const imports =
+    siteConfig?.components === 'theme'
+      ? []
+      : [
+          ...new Set([
+            'DocLink',
+            ...(exampleView.markdown ? ['ExampleBlock'] : []),
+            ...view.imports,
+          ]),
+        ];
   const script = `\n\n<script setup>\n${imports
     .map((name) => `import ${name} from '${vp}/components/${name}.vue'`)
     .join(
       '\n',
     )}${exampleView.imports.length ? `\n${exampleView.imports.join('\n')}` : ''}\n${view.consts.join('\n')}\n</script>`;
 
+  const pageTemplate = pageTemplateOption || extra.templates?.page;
+  if (pageTemplate) {
+    return renderTemplateFile(resolveTemplateFile(extra.dir, pageTemplate), {
+      entry: extra,
+      locale,
+      title: heading,
+      description,
+      content: body,
+      examples: exampleView.markdown,
+      api: blocks.join('\n\n'),
+      commands: commandsMarkdown,
+      install,
+      metaLine: `<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.packageName ?? extra.name)}">${t('source')}</DocLink></p>`,
+      script,
+      repo: extraRepo(extra.packageName ?? extra.name),
+      text: TEXT[locale],
+    });
+  }
+
   return `---
-title: ${title} ${extra.name}
+title: ${JSON.stringify(heading)}
 ---
 
-# ${title} ${extra.name}
+# ${heading}
 
 ${description}
 
-<p class="component-meta">${extraGroupLabel(extra.group, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.name)}">${t('source')}</DocLink></p>
+<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.packageName ?? extra.name)}">${t('source')}</DocLink></p>
 
-${installBlock(locale, extra.name)}
+${install}
 
-${exampleView.markdown ? `${exampleView.markdown}\n\n` : ''}${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
+${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${exampleView.markdown ? `${exampleView.markdown}\n\n` : ''}${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
 `;
 };
 
 const renderExtraReadme = async (extra, locale) => {
   const t = (key) => text(locale, key);
-  const title = extra.title?.[locale] ?? extra.name;
-  const repo = extraRepo(extra.name);
+  const title = extra.title?.[locale] || extra.name;
+  const heading = title === extra.name ? title : `${title} ${extra.name}`;
+  const repo = extraRepo(extra.packageName ?? extra.name);
   const repoLabel = repo.replace('https://github.com/', '');
-  const docsUrl = readmeDocsUrl(locale, extra.slug);
+  const docsUrl = readmeDocsUrl(locale, extra.slug, extra);
   const since = extra.since ?? extra.version ?? '0.1.0';
   const { description, body } = await readExtraContent(extra, locale);
   const examples = renderExtraReadmeExamples(extra, locale);
+  const commandsMarkdown = commandMarkdown(extra, locale);
+  const install = extra.kind === 'guide' ? '' : installBlock(locale, extra.name);
   const banner = readmeBanner(extra.readmeBanner, extra.name);
+  const template = templateOption || extra.templates?.readme;
+  if (template) {
+    return renderTemplateFile(resolveTemplateFile(extra.dir, template), {
+      entry: extra,
+      locale,
+      title: heading,
+      description,
+      content: body,
+      examples,
+      api: extraApiMarkdown(extra, locale),
+      commands: commandsMarkdown,
+      install,
+      languageSwitch: readmeLanguageSwitch(locale, repo),
+      banner,
+      docsUrl,
+      repo,
+      text: TEXT[locale],
+    });
+  }
 
-  return `${banner}# ${title} ${extra.name}
+  return `${banner}# ${heading}
 
 ${readmeLanguageSwitch(locale, repo)}
 
@@ -2692,14 +3147,14 @@ ${readmeLanguageSwitch(locale, repo)}
 
 ${description}
 
-- ${t('category')}：${extraGroupLabel(extra.group, locale)}
-- ${t('since')}：${since}
-- ${t('repo')}：[${repoLabel}](${repo})
-- ${t('docs')}：[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})
+${fieldLine(locale, t('category'), extraGroupLabel(extra, locale))}
+${fieldLine(locale, t('since'), since)}
+${fieldLine(locale, t('repo'), `[${repoLabel}](${repo})`)}
+${fieldLine(locale, t('docs'), `[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})`)}
 
-${installBlock(locale, extra.name)}
+${install}
 
-${examples ? `${examples}\n\n` : ''}${body}
+${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${examples ? `${examples}\n\n` : ''}${body}
 
 ${extraApiMarkdown(extra, locale)}
 `;
@@ -2707,60 +3162,182 @@ ${extraApiMarkdown(extra, locale)}
 
 const writeExtras = async (extras) => {
   for (const locale of LOCALES) {
-    const pagesDir =
-      locale === DEFAULT_LOCALE ? join(docsDir, 'components') : join(docsDir, locale, 'components');
     for (const extra of extras) {
-      await writeFile(join(pagesDir, `${extra.slug}.md`), await renderExtraPage(extra, locale));
+      if (onlySet && !onlySet.has(entryKey(extra))) continue;
+      await mkdir(pageDirFor(locale, extra), { recursive: true });
+      await writeFile(pageFileFor(locale, extra), await renderExtraPage(extra, locale));
     }
   }
 };
 
 const loadStandaloneExtra = async () => {
+  ensureConfig();
   const pkgFile = join(root, 'package.json');
-  let pkg;
+  let pkg = {};
   try {
     pkg = JSON.parse(await read(pkgFile));
   } catch {
-    return undefined;
+    if (!packageConfig?.kind) return undefined;
   }
-  if (typeof pkg.uilo?.name === 'string') return undefined;
   const group = basename(dirname(root));
   const member = basename(root);
-  if (!EXTRA_GROUPS.some((item) => item.category === group && item.members.includes(member))) {
-    return undefined;
+  const kind = packageConfig?.kind;
+  if (!kind) {
+    if (typeof pkg.uilo?.name === 'string') return undefined;
+    if (!EXTRA_GROUPS.some((item) => item.category === group && item.members.includes(member))) {
+      return undefined;
+    }
   }
-  const { examples, exampleSources } = await loadExamples(root, pkg.uilo?.examplesOrder ?? []);
-  const translations = await loadTranslations(root);
-  return {
-    name: pkg.name,
-    title: extraTitles(translations),
-    slug: pkg.name.replace('@uilo/', ''),
+  if (kind === 'component') return undefined;
+  return loadExtraEntry(root, {
     group,
     member,
-    dir: root,
-    version: pkg.version,
-    since: pkg.uilo?.since,
-    description: extraDescriptions(translations, pkg.description ?? ''),
-    examples,
-    exampleSources,
-    translations,
-    api: await loadExtraApi(root),
-    readmeBanner: pkg.uilo?.readmeBanner,
-  };
+    kind: kind ?? 'library',
+    config: packageConfig ?? undefined,
+  });
 };
 
-const writeSidebar = async (components, extras) => {
+const writeSidebar = async (components, extras, pluginSidebar = {}) => {
+  await mkdir(join(docsDir, '.vitepress'), { recursive: true });
   await writeFile(
     join(docsDir, '.vitepress', 'sidebar.json'),
     `${JSON.stringify(
       {
-        'zh-CN': sidebarFor(components, 'zh-CN', extras),
-        'en-US': sidebarFor(components, 'en-US', extras),
+        'zh-CN': [...sidebarFor(components, 'zh-CN', extras), ...(pluginSidebar['zh-CN'] ?? [])],
+        'en-US': [...sidebarFor(components, 'en-US', extras), ...(pluginSidebar['en-US'] ?? [])],
       },
       null,
       2,
     )}\n`,
   );
+};
+
+const writeManifest = async (entries) => {
+  const siteId = siteConfig?.siteId ?? packageConfig?.siteId ?? 'package';
+  const pages = [];
+  for (const locale of LOCALES) {
+    for (const entry of entries) {
+      pages.push({
+        file: `${locale === DEFAULT_LOCALE ? '' : `${locale}/`}${routeOf(entry)}/${entry.slug}.md`,
+        entry: entry.slug,
+        locale,
+        plugin: null,
+      });
+    }
+  }
+  const manifest = {
+    version: 1,
+    generator: '@uilo/cli-docs',
+    siteId,
+    locales: LOCALES,
+    entries: entries.map((entry) => ({
+      id: entry.slug,
+      kind: entry.kind,
+      group: entry.group,
+      slug: entry.slug,
+      package: entry.packageName ?? entry.name,
+      dir: entry.dir,
+      sitePath: entry.sitePath,
+    })),
+    pages,
+    missing: 'i18n-missing.json',
+  };
+  await mkdir(join(docsDir, '.uilo-docs'), { recursive: true });
+  await writeFile(
+    join(docsDir, '.uilo-docs', 'manifest.json'),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+};
+
+const checkTemplate = async (entry, file, errors) => {
+  if (!file) return;
+  try {
+    const absolute = resolveTemplateFile(entry.dir, file);
+    const source = await read(absolute);
+    ejs.compile(source, { filename: absolute });
+  } catch (error) {
+    errors.push(`${entry.slug} 模板 ${file}：${error.message}`);
+  }
+};
+
+const checkEntry = async (entry, seen, errors) => {
+  if (seen.has(entry.slug)) errors.push(`slug 重复：${entry.slug}`);
+  seen.add(entry.slug);
+
+  const route = siteConfig ? routeOf(entry) : entry.sitePath?.split('/')[0] || routeOf(entry);
+  if (entry.sitePath !== '/' && !entry.sitePath?.startsWith(`${route}/`)) {
+    errors.push(
+      `${entry.slug} 的 sitePath 必须以 ${route}/ 开头，当前为 ${entry.sitePath ?? '空'}`,
+    );
+  }
+
+  if (entry.kind !== 'component' && entry.kind !== 'cli') {
+    for (const locale of LOCALES) {
+      const source = await read(join(entry.dir, 'content', `${locale}.md`)).catch(() => '');
+      if (!source.trim()) errors.push(`${entry.slug} 缺少 content/${locale}.md`);
+    }
+  }
+
+  await checkTemplate(entry, entry.templates?.readme, errors);
+  await checkTemplate(entry, entry.templates?.page, errors);
+};
+
+const checkReadme = async (entry, errors) => {
+  for (const [locale, file] of Object.entries(README_NAMES)) {
+    const content = await read(join(entry.dir, file)).catch(() => '');
+    if (!content.trim()) {
+      errors.push(`${entry.slug} 缺少 ${file}`);
+      continue;
+    }
+    if (!/自动生成|Auto-generated/.test(content)) {
+      errors.push(`${entry.slug}/${file} 缺少生成标记（禁止手写）`);
+    }
+    if (!/README(?:\.zh-CN)?\.md/.test(content)) {
+      errors.push(`${entry.slug}/${file} 缺少语言切换链接`);
+    }
+    if (entry.siteId && entry.sitePath) {
+      const href = buildSiteUrl(entry.siteId, entry.sitePath, locale);
+      if (!content.includes(href)) errors.push(`${entry.slug}/${file} 缺少文档站链接 ${href}`);
+    }
+  }
+};
+
+const runCheck = async () => {
+  ensureConfig();
+  let entries;
+  if (siteConfig) {
+    entries = await loadSiteEntries();
+  } else if (packageConfig?.kind === 'component') {
+    const component = await loadComponent(root, '', packageConfig);
+    entries = component ? [component] : [];
+  } else {
+    entries = [...(await loadComponents()), await loadStandaloneExtra()].filter(Boolean);
+  }
+  if (!entries.length) {
+    throw new Error('[docs] 未找到文档条目；请添加 uilo.config.ts 或 docs.package 配置');
+  }
+  const errors = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    await checkEntry(entry, seen, errors);
+    if (checkReadmes) await checkReadme(entry, errors);
+  }
+  if (siteConfig?.plugins?.length) {
+    const pluginCtx = createPluginContext({
+      root,
+      docsDir,
+      siteId: siteConfig.siteId,
+      locales: LOCALES,
+      entries,
+      siteConfig,
+      packageConfig,
+      siteUrl: (pathName, locale) => buildSiteUrl(siteConfig.siteId, pathName, locale),
+    });
+    await runPlugins(siteConfig.plugins, 'validate', pluginCtx);
+    errors.push(...pluginCtx.diagnostics);
+  }
+  if (errors.length) throw new Error(`[docs] 校验失败：\n- ${errors.join('\n- ')}`);
+  console.log(`[docs] 校验通过：${entries.length} 个文档条目`);
 };
 
 const formatReadme = (dir) => {
@@ -2776,10 +3353,16 @@ const formatReadme = (dir) => {
 };
 
 const main = async () => {
-  const extra = standalone ? await loadStandaloneExtra() : undefined;
-  const components = await loadComponents();
+  ensureConfig();
+  for (const warning of configWarnings) console.warn(`[docs] ${warning}`);
+  if (docCommand === 'check') return runCheck();
+
+  const readmeMode = standalone || docCommand === 'readme';
+  if (readmeMode) standalone = true;
+  const extra = readmeMode ? await loadStandaloneExtra() : undefined;
+  const components = readmeMode && !extra ? await loadComponents() : [];
   const componentName = componentOption;
-  if (standalone) {
+  if (readmeMode) {
     if (extra) {
       for (const locale of LOCALES) {
         const readmeName = README_NAMES[locale] ?? 'README.md';
@@ -2793,14 +3376,15 @@ const main = async () => {
     if (!component) throw new Error('[docs] 未找到组件或非组件文档源');
     for (const locale of LOCALES) {
       const readmeName = README_NAMES[locale] ?? 'README.md';
-      await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
+      await writeFile(join(component.dir, readmeName), await renderReadme(component, locale));
     }
     formatReadme(component.dir);
     console.log(`[docs] 生成 ${component.packageName} 的 README`);
     return;
   }
   if (componentName) {
-    const component = components.find(
+    const found = await loadComponents();
+    const component = found.find(
       (item) =>
         item.dirName === componentName ||
         item.packageName === componentName ||
@@ -2809,7 +3393,7 @@ const main = async () => {
     if (!component) throw new Error(`[docs] 未找到组件：${componentName}`);
     for (const locale of LOCALES) {
       const readmeName = README_NAMES[locale] ?? 'README.md';
-      await writeFile(join(component.dir, readmeName), renderReadme(component, locale));
+      await writeFile(join(component.dir, readmeName), await renderReadme(component, locale));
     }
     formatReadme(component.dir);
     console.log(`[docs] 生成 ${component.packageName} 的 README`);
@@ -2818,12 +3402,55 @@ const main = async () => {
   if (explicitMetaPath && !componentName) {
     throw new Error('[docs] --meta 只能与 --component 或 --standalone 一起使用');
   }
+
+  if (siteConfig) {
+    const plugins = siteConfig.plugins ?? [];
+    const pluginCtx = createPluginContext({
+      root,
+      docsDir,
+      siteId: siteConfig.siteId,
+      locales: LOCALES,
+      siteConfig,
+      packageConfig,
+      siteUrl: (pathName, locale) => buildSiteUrl(siteConfig.siteId, pathName, locale),
+    });
+    await runPlugins(plugins, 'beforeCollect', pluginCtx);
+    const entries = await loadSiteEntries();
+    pluginCtx.entries = entries;
+    await runPlugins(plugins, 'afterCollect', pluginCtx);
+    const siteComponents = entries.filter((entry) => entry.kind === 'component');
+    const siteExtras = entries.filter((entry) => entry.kind !== 'component');
+    for (const locale of LOCALES) await writeLocale(siteComponents, locale, siteExtras);
+    await writeExtras(siteExtras);
+    await runPlugins(plugins, 'render', pluginCtx);
+    await writePluginOutputs(pluginCtx);
+    await writeMissing(siteComponents, siteExtras);
+    await writeSidebar(siteComponents, siteExtras, pluginCtx.sidebar);
+    await writeManifest(entries);
+    await runPlugins(plugins, 'afterRender', pluginCtx);
+    console.log(`[docs] 生成 ${entries.length} 个文档条目（${siteConfig.siteId}）`);
+    return;
+  }
+
+  const legacyComponents = await loadComponents();
   const extras = await loadExtras();
-  for (const locale of LOCALES) await writeLocale(components, locale, extras);
+  for (const locale of LOCALES) await writeLocale(legacyComponents, locale, extras);
   await writeExtras(extras);
-  await writeMissing(components, extras);
-  await writeSidebar(components, extras);
-  console.log(`[docs] 生成 ${components.length} 个组件的中英文文档与 README`);
+  await writeMissing(legacyComponents, extras);
+  await writeSidebar(legacyComponents, extras);
+  console.log(`[docs] 生成 ${legacyComponents.length} 个组件的中英文文档与 README`);
 };
 
-await main();
+export const runDocs = async () => {
+  await main();
+};
+
+export const runDocsCli = async (argv = process.argv.slice(2)) => {
+  parseArgs(argv);
+  await main();
+};
+
+const isCliEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isCliEntry) {
+  await runDocsCli();
+}

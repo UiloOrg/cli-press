@@ -1,0 +1,68 @@
+{
+  "cli": {
+    "docs": {
+      "commandDescription": "Uilo documentation generator and i18n filling",
+      "command": {
+        "readme": "Generate pages and README files",
+        "check": "Validate configuration, content and generated output",
+        "translate": "Translate only missing entries"
+      },
+      "option": {
+        "root": "Repository root",
+        "docs": "Documentation output directory",
+        "lang": "CLI message language",
+        "json": "Structured output",
+        "component": "Only process the given component",
+        "standalone": "Standalone package mode",
+        "meta": "Metadata file path",
+        "only": "Only process the given entries (comma separated)",
+        "template": "README EJS template",
+        "pageTemplate": "Page EJS template",
+        "dryRun": "Check only, do not write files",
+        "readmes": "Validate README files only",
+        "withReadmes": "Also generate README for each aggregated entry"
+      },
+      "checkPassed": "Documentation check passed ({count} entries)",
+      "generated": "Generated {count} documentation entries ({siteId})",
+      "generatedReadme": "Generated README for {name}",
+      "generatedLegacy": "Generated zh-CN/en-US docs and README for {count} components",
+      "warn": "{message}",
+      "error": {
+        "config": "Invalid configuration: {message}",
+        "missingPackage": "Missing docs.package configuration",
+        "missingSite": "Missing docs.site configuration",
+        "missingEntry": "No documentation entry found; add uilo.config.ts or docs.package configuration",
+        "missingSource": "Missing documentation source content/{locale}.md for {name}; add it before generating",
+        "checkFailed": "Documentation check failed:\n- {errors}",
+        "componentNotFound": "Component not found: {name}",
+        "sourceNotFound": "No component or non-component documentation source found",
+        "metaOption": "--meta can only be used with --component or --standalone",
+        "templateOutside": "Template must be inside the repository: {file}",
+        "examplesMissingEn": "{name}/examples/{key} contains Chinese copy; provide {key}.en-US.vue",
+        "contentMissing": "Missing content/{locale}.md for {name}",
+        "missingPackageFor": "{name}: Missing docs.package configuration",
+        "componentMetadata": "{name}: Unable to parse component metadata or types",
+        "sourceMissingDir": "source does not exist: {dir}",
+        "missingTranslations": "{name} is missing English copy: {keys}"
+      },
+      "translate": {
+        "missingFile": "Nothing to translate. Run pnpm docs:gen first.",
+        "allDone": "Everything is translated",
+        "pending": "{count} entries pending, see {path}",
+        "usage": "Set UILO_DOC_TRANSLATOR to an executable command and run pnpm docs:translate;",
+        "protocol": "The command reads {locale, component, entries} from stdin and writes {\"translations\":{\"key\":\"text\"}} to stdout",
+        "written": "{name}: wrote {count} entries",
+        "finished": "Done. Run pnpm docs:gen to refresh the docs.",
+        "exitCode": "Translator exited with code {code}",
+        "invalidJson": "Translator output is not JSON",
+        "missingTranslations": "{name} translation result is missing translations",
+        "timeout": "Translation command timed out ({ms}ms)",
+        "outputTooLarge": "Translation command output exceeded limit",
+        "spawnFailed": "Unable to start translation command: {message}",
+        "existingInvalid": "Existing translation file is not valid JSON: {file}",
+        "invalidManifest": "Missing report is not valid JSON: {path}",
+        "onlyNoMatch": "--only did not match any entries: {only}"
+      }
+    }
+  }
+}

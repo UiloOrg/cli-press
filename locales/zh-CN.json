@@ -1,0 +1,68 @@
+{
+  "cli": {
+    "docs": {
+      "commandDescription": "Uilo 文档生成与 i18n 补齐",
+      "command": {
+        "readme": "生成页面与 README",
+        "check": "校验配置、内容与生成物",
+        "translate": "增量翻译缺失文案"
+      },
+      "option": {
+        "root": "仓库根目录",
+        "docs": "文档输出目录",
+        "lang": "CLI 消息语言",
+        "json": "结构化输出",
+        "component": "只处理指定组件",
+        "standalone": "单包模式",
+        "meta": "元数据文件路径",
+        "only": "只处理指定条目（逗号分隔）",
+        "template": "README EJS 模板",
+        "pageTemplate": "页面 EJS 模板",
+        "dryRun": "只检查不写盘",
+        "readmes": "只校验 README",
+        "withReadmes": "同时为聚合站点各条目生成 README"
+      },
+      "checkPassed": "校验通过：{count} 个文档条目",
+      "generated": "生成 {count} 个文档条目（{siteId}）",
+      "generatedReadme": "已生成 {name} 的 README",
+      "generatedLegacy": "生成 {count} 个组件的中英文文档与 README",
+      "warn": "{message}",
+      "error": {
+        "config": "配置无效：{message}",
+        "missingPackage": "缺少 docs.package 配置",
+        "missingSite": "缺少 docs.site 配置",
+        "missingEntry": "未找到文档条目；请添加 uilo.config.ts 或 docs.package 配置",
+        "missingSource": "{name} 缺少文档源 content/{locale}.md；请先补充文档源再生成",
+        "checkFailed": "校验失败：\n- {errors}",
+        "componentNotFound": "未找到组件：{name}",
+        "sourceNotFound": "未找到组件或非组件文档源",
+        "metaOption": "--meta 只能与 --component 或 --standalone 一起使用",
+        "templateOutside": "模板必须位于仓库内：{file}",
+        "examplesMissingEn": "{name}/examples/{key} 含中文文案，必须提供 {key}.en-US.vue",
+        "contentMissing": "{name} 缺少 content/{locale}.md",
+        "missingPackageFor": "{name} 缺少 docs.package 配置",
+        "componentMetadata": "{name} 无法解析组件元数据或类型",
+        "sourceMissingDir": "source 不存在：{dir}",
+        "missingTranslations": "{name} 缺少英文文案：{keys}"
+      },
+      "translate": {
+        "missingFile": "没有待翻译内容，先运行 pnpm docs:gen",
+        "allDone": "全部已翻译",
+        "pending": "待翻译 {count} 条，见 {path}",
+        "usage": "设置 UILO_DOC_TRANSLATOR 为可执行命令后运行 pnpm docs:translate；",
+        "protocol": "命令从 stdin 读取 {locale, component, entries}，向 stdout 输出 {\"translations\":{\"key\":\"text\"}}",
+        "written": "{name}: 写入 {count} 条",
+        "finished": "完成，运行 pnpm docs:gen 刷新文档",
+        "exitCode": "翻译命令退出码 {code}",
+        "invalidJson": "翻译命令输出不是 JSON",
+        "missingTranslations": "{name} 翻译结果缺少 translations",
+        "timeout": "翻译命令超时（{ms}ms）",
+        "outputTooLarge": "翻译命令输出超过限制",
+        "spawnFailed": "无法启动翻译命令：{message}",
+        "existingInvalid": "现有翻译文件不是合法 JSON：{file}",
+        "invalidManifest": "缺失报告不是合法 JSON：{path}",
+        "onlyNoMatch": "--only 未匹配到条目：{only}"
+      }
+    }
+  }
+}

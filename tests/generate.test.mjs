@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
+const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.mjs');
 
 const writeComponent = async (dir) => {
   await mkdir(join(dir, 'src'), { recursive: true });
@@ -42,6 +43,10 @@ export interface Slots {}
   await writeFile(
     join(dir, 'examples', 'AdvancedDemo.vue'),
     '<template><div data-demo="advanced" /></template>\n',
+  );
+  await writeFile(
+    join(dir, 'src', 'i18n', 'zh-CN.json'),
+    JSON.stringify({ 'examples.BasicDemo': '基础用法' }, null, 2),
   );
 };
 
@@ -399,13 +404,7 @@ const assertThemeSidebar = (sidebar) => {
   );
 };
 
-test('aggregate mode writes site pages but never component README', async (t) => {
-  const root = await tempRoot();
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const component = join(root, 'basic', 'demo');
-  const docs = join(root, 'docs');
-  await writeComponent(component);
-  await mkdir(join(docs, '.vitepress'), { recursive: true });
+const writeGallerySite = async (root, component) => {
   await mkdir(join(component, 'gallery'), { recursive: true });
   await writeFile(
     join(component, 'gallery', 'GalleryDemo.vue'),
@@ -415,6 +414,60 @@ test('aggregate mode writes site pages but never component README', async (t) =>
     join(component, 'gallery', 'GalleryDemo.en-US.vue'),
     '<template><div class="gallery-demo" /></template>\n',
   );
+  await writeFile(
+    join(component, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UDemo',
+      slug: 'demo',
+      siteId: 'kit',
+      sitePath: 'components/demo',
+      category: { 'zh-CN': '基础', 'en-US': 'Basic' },
+      since: '0.1.0',
+    },
+  },
+};
+`,
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `const themeSection = {
+  title: 'Design tokens',
+  body: 'Tokens.',
+  code: [
+    { lang: 'css', text: '--uilo-color-action-primary: #7c3aed;' },
+    { lang: 'ts', text: "import { uiloConfig } from '@uilo/kit-config';" },
+  ],
+};
+export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { entries: [{ dir: 'basic/*', group: 'basic' }] },
+      output: { root: 'docs' },
+      categories: { basic: { label: { 'zh-CN': '基础', 'en-US': 'Basic' } } },
+      overview: { style: 'gallery', intro: { 'zh-CN': '个组件。', 'en-US': 'components.' } },
+      themePage: {
+        'zh-CN': { title: '定制主题', lead: '主题', overview: '组件总览', sections: [themeSection] },
+        'en-US': { title: 'Theme customization', lead: 'Theme', overview: 'All components', sections: [themeSection] },
+      },
+    },
+  },
+};
+`,
+  );
+};
+
+test('aggregate mode writes site pages but never component README', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const component = join(root, 'basic', 'demo');
+  const docs = join(root, 'docs');
+  await writeComponent(component);
+  await mkdir(join(docs, '.vitepress'), { recursive: true });
+  await writeGallerySite(root, component);
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
 
@@ -744,9 +797,16 @@ export interface Slots {}
   assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /内置“关闭”（随 locale）/);
 });
 
+const EXTRA_CATEGORY_LABELS = {
+  commons: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
+  functions: { 'zh-CN': '前端函数', 'en-US': 'Functions' },
+  hooks: { 'zh-CN': '组合式函数', 'en-US': 'Composables' },
+};
+
 const writeExtra = async (root, member, content, source = '') => {
   const dir = join(root, member);
-  const name = member.split('/').pop();
+  const [group, memberName] = member.split('/');
+  const name = memberName;
   await mkdir(join(dir, 'content'), { recursive: true });
   await writeFile(
     join(dir, 'package.json'),
@@ -756,6 +816,21 @@ const writeExtra = async (root, member, content, source = '') => {
       description: '包描述。',
       uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
     }),
+  );
+  await writeFile(
+    join(dir, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: '@uilo/kit-${name}',
+      slug: 'kit-${name}',
+      category: ${JSON.stringify(EXTRA_CATEGORY_LABELS[group] ?? group)},
+      since: '0.1.2',
+    },
+  },
+};
+`,
   );
   await writeFile(join(dir, 'content', 'zh-CN.md'), content.zh);
   await writeFile(join(dir, 'content', 'en-US.md'), content.en);
@@ -880,11 +955,11 @@ test('extras examples are rendered on the page and README', async (t) => {
   );
   assert.match(
     en,
-    /import Example1 from '\.\.\/\.\.\/packages\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue'/,
+    /import Example1 from '\.\.\/\.\.\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue'/,
   );
   assert.match(
     en,
-    /import exampleSource1 from '\.\.\/\.\.\/packages\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue\?raw'/,
+    /import exampleSource1 from '\.\.\/\.\.\/functions\/canvas\/examples\/BasicDemo\.en-US\.vue\?raw'/,
   );
   assert.match(en, /<Example1 \/>/);
 
@@ -915,6 +990,13 @@ test('extras example with Chinese copy requires an English version', async (t) =
 
   assert.throws(
     () => execFileSync('node', [generate, '--root', root, '--docs', docs], { stdio: 'pipe' }),
+    /provide BasicDemo\.en-US\.vue/,
+  );
+  assert.throws(
+    () =>
+      execFileSync('node', [generate, '--root', root, '--docs', docs, '--lang', 'zh-CN'], {
+        stdio: 'pipe',
+      }),
     /必须提供 BasicDemo\.en-US\.vue/,
   );
 });
@@ -958,6 +1040,21 @@ test('extras without a content source fail with a clear error', async (t) => {
       version: '0.1.2',
       uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
     }),
+  );
+  await writeFile(
+    join(dir, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: '@uilo/kit-style',
+      slug: 'kit-style',
+      category: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
+      since: '0.1.2',
+    },
+  },
+};
+`,
   );
 
   assert.throws(
@@ -1242,4 +1339,924 @@ test('component content is inserted in the docs page', async (t) => {
   assert.match(en, /## Notes/);
   assert.ok(zh.indexOf('## 示例') < zh.indexOf('## 注意事项'));
   assert.ok(zh.indexOf('## 注意事项') < zh.indexOf('## API'));
+});
+
+const writeLibraryPackage = async (root, { bin, exportsField, files = {} } = {}) => {
+  await mkdir(join(root, 'src'), { recursive: true });
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      version: '0.2.0',
+      description: '演示库。',
+      ...(bin ? { bin } : {}),
+      ...(exportsField ? { exports: exportsField } : {}),
+    }),
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: '${bin ? 'cli' : 'library'}',
+      name: '@uilo/kit-demo',
+      slug: 'kit-demo',
+      siteId: 'kit',
+      sitePath: 'components/kit-demo',
+      category: { 'zh-CN': '工具', 'en-US': 'Tools' },
+      since: '0.2.0',
+    },
+  },
+};
+`,
+  );
+  await writeFile(join(root, 'content', 'zh-CN.md'), '演示库说明。\n');
+  await writeFile(join(root, 'content', 'en-US.md'), 'Demo library.\n');
+  for (const [rel, content] of Object.entries(files)) {
+    await mkdir(join(root, rel, '..'), { recursive: true });
+    await writeFile(join(root, rel), content);
+  }
+};
+
+test('library API is generated from mjs JSDoc and d.mts types', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeLibraryPackage(root, {
+    exportsField: {
+      '.': { types: './src/index.d.mts', import: './src/index.mjs' },
+    },
+    files: {
+      'src/index.mjs': `/**
+ * 拆分字符串。
+ * @en Split text.
+ * @param input 输入内容。
+ * @paramEn input Input text.
+ * @returns 拆分结果。
+ * @returnsEn Split result.
+ */
+export const splitText = (input) => String(input).split('');
+export const chunkText = (input) => [String(input)];
+`,
+      'src/index.d.mts': `/**
+ * 分块选项。
+ * @en Chunk options.
+ */
+export interface ChunkOptions {
+  /**
+   * 块大小。
+   * @en Chunk size.
+   */
+  size?: number;
+}
+
+/**
+ * 分块文本。
+ * @en Chunk text.
+ */
+export declare const chunkText: (input: string, options?: ChunkOptions) => string[];
+`,
+    },
+  });
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: '@uilo/kit-demo',
+      slug: 'kit-demo',
+      siteId: 'kit',
+      sitePath: 'components/kit-demo',
+      category: { 'zh-CN': '工具', 'en-US': 'Tools' },
+      since: '0.2.0',
+      input: { entry: 'src/index.mjs', types: ['src/index.d.mts'] },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /## API/);
+  assert.match(zh, /#### `splitText`/);
+  assert.match(zh, /拆分字符串。/);
+  assert.match(zh, /输入内容。/);
+  assert.match(zh, /拆分结果。/);
+  assert.match(zh, /chunkText\(input: string, options\?: ChunkOptions\): string\[\]/);
+  assert.match(zh, /#### `ChunkOptions`/);
+  assert.match(zh, /块大小。/);
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(en, /Split text\./);
+  assert.match(en, /Input text\./);
+  assert.match(en, /Chunk options\./);
+  assert.match(en, /Chunk size\./);
+});
+
+const CLI_DEMO_MESSAGES = {
+  zh: {
+    cli: {
+      demo: {
+        description: '演示命令行',
+        root: '仓库根目录',
+        json: '结构化输出',
+        build: '构建项目',
+        watch: '监听文件变化',
+        format: '输出格式',
+        target: '构建目标目录',
+      },
+    },
+  },
+  en: {
+    cli: {
+      demo: {
+        description: 'Demo command line',
+        root: 'Repository root',
+        json: 'Structured output',
+        build: 'Build project',
+        watch: 'Watch files',
+        format: 'Output format',
+        target: 'Build target directory',
+      },
+    },
+  },
+};
+
+const CLI_DEMO_SOURCE = `import { Command } from 'commander';
+const t = (key) => key;
+const program = new Command();
+program
+  .name('uilo-demo')
+  .description(t('cli.demo.description'))
+  .option('-r, --root <dir>', t('cli.demo.root'), '/tmp')
+  .option('--json', t('cli.demo.json'));
+program
+  .command('build <target>')
+  .alias('b')
+  .description(t('cli.demo.build'))
+  .argument('[extra]', t('cli.demo.target'))
+  .option('--watch', t('cli.demo.watch'))
+  .option('--format <type>', t('cli.demo.format'), 'esm');
+program.parse();
+`;
+
+const CLI_DEMO_CONFIG = `export default {
+  cli: {
+    i18n: { source: 'zh-CN', default: 'en-US', locales: ['zh-CN', 'en-US'], dir: 'locales' },
+  },
+  docs: {
+    package: {
+      kind: 'cli',
+      name: '@uilo/kit-demo',
+      slug: 'kit-demo',
+      siteId: 'kit',
+      sitePath: 'cli/demo',
+      category: { 'zh-CN': '命令行', 'en-US': 'CLI' },
+      since: '0.2.0',
+    },
+  },
+};
+`;
+
+const writeCliDemo = async (root) => {
+  await mkdir(join(root, 'locales'), { recursive: true });
+  await writeFile(join(root, 'locales', 'zh-CN.json'), JSON.stringify(CLI_DEMO_MESSAGES.zh));
+  await writeFile(join(root, 'locales', 'en-US.json'), JSON.stringify(CLI_DEMO_MESSAGES.en));
+  await writeLibraryPackage(root, {
+    bin: { 'uilo-demo': './src/cli.mjs' },
+    files: { 'src/cli.mjs': CLI_DEMO_SOURCE },
+  });
+  await writeFile(join(root, 'uilo.config.mjs'), CLI_DEMO_CONFIG);
+};
+
+test('cli commands are parsed from Commander source with localized descriptions', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeCliDemo(root);
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const zh = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
+  for (const pattern of [
+    /## 命令/,
+    /### `uilo-demo`/,
+    /仓库根目录/,
+    /`-r, --root`/,
+    /`\/tmp`/,
+    /### `build`/,
+    /\*\*简称\*\*：`b`/,
+    /构建项目/,
+    /`target`/,
+    /`extra`/,
+    /`--watch`/,
+    /`--format`/,
+    /`esm`/,
+  ]) {
+    assert.match(zh, pattern);
+  }
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  for (const pattern of [
+    /Demo command line/,
+    /Repository root/,
+    /Build project/,
+    /Output format/,
+  ]) {
+    assert.match(en, pattern);
+  }
+});
+
+test('list overview uses configured path, title and tool metadata', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'packages', 'demo');
+  await writeLibraryPackage(dir, { files: { 'src/index.mjs': 'export const demo = 1;\n' } });
+  await writeFile(
+    join(dir, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: '@uilo/demo',
+      slug: 'demo',
+      siteId: 'kit',
+      sitePath: 'packages/demo',
+      category: { 'zh-CN': '工具', 'en-US': 'Tools' },
+      title: { 'zh-CN': '演示工具', 'en-US': 'Demo Tool' },
+      summary: { 'zh-CN': '演示工具功能。', 'en-US': 'Demo tool summary.' },
+      whenToUse: { 'zh-CN': '演示场景使用。', 'en-US': 'Use in demo cases.' },
+    },
+  },
+};
+`,
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { entries: [{ dir: 'packages/*', group: 'tools' }] },
+      output: { root: 'docs' },
+      categories: { tools: { label: { 'zh-CN': '工具', 'en-US': 'Tools' }, order: 10 } },
+      overview: {
+        path: 'tools',
+        title: { 'zh-CN': '工具总览', 'en-US': 'Tools overview' },
+        label: { 'zh-CN': '全部工具', 'en-US': 'All tools' },
+      },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--docs', join(root, 'docs')]);
+
+  const zh = await readFile(join(root, 'docs', 'zh-CN', 'tools', 'index.md'), 'utf8');
+  assert.match(zh, /# 工具总览/);
+  assert.match(zh, /### \[演示工具\]\(/);
+  assert.match(zh, /\*\*何时使用\*\*：演示场景使用。/);
+  const en = await readFile(join(root, 'docs', 'tools', 'index.md'), 'utf8');
+  assert.match(en, /# Tools overview/);
+  assert.match(en, /\*\*When to use\*\*: Use in demo cases\./);
+  const sidebar = JSON.parse(
+    await readFile(join(root, 'docs', '.vitepress', 'sidebar.json'), 'utf8'),
+  );
+  assert.equal(sidebar['zh-CN'][0].items[0].link, '/zh-CN/tools/');
+  assert.equal(sidebar['en-US'][0].items[0].text, 'All tools');
+  await assert.rejects(() =>
+    readFile(join(root, 'docs', 'zh-CN', 'components', 'index.md'), 'utf8'),
+  );
+});
+
+test('package input and output override docs source and README directories', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const input = join(root, 'docs-src');
+  await mkdir(input, { recursive: true });
+  await writeComponent(input);
+  await mkdir(join(input, 'src', 'i18n'), { recursive: true });
+  await writeFile(
+    join(input, 'src', 'i18n', 'en-US.json'),
+    JSON.stringify(
+      {
+        'props.disabled': 'Whether disabled.',
+        'examples.BasicDemo': 'Basic usage',
+        'examples.AdvancedDemo': 'Advanced usage',
+      },
+      null,
+      2,
+    ),
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UDemo',
+      slug: 'demo',
+      input: { root: 'docs-src' },
+      output: { root: 'dist-readme' },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  const readme = await readFile(join(root, 'dist-readme', 'README.md'), 'utf8');
+  assert.match(readme, /## API/);
+  assert.match(readme, /UDemo/);
+  await assert.rejects(() => readFile(join(root, 'README.md'), 'utf8'));
+
+  execFileSync('node', [generate, '--root', root, '--check', '--readmes']);
+});
+
+test('site input explicitly declares entries and output overrides docs directory', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeExtra(root, 'modules/demo', extraContent());
+  await mkdir(join(root, 'modules', 'demo', 'examples'), { recursive: true });
+  await writeFile(
+    join(root, 'modules', 'demo', 'examples', 'BasicDemo.vue'),
+    '<template><div /></template>\n',
+  );
+  await writeFile(
+    join(root, 'modules', 'demo', 'examples', 'BasicDemo.en-US.vue'),
+    '<template><div /></template>\n',
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'platform',
+      input: { entries: [{ dir: 'modules/demo', group: 'tools' }] },
+      output: { root: 'site-docs' },
+      routes: { library: 'libs' },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root]);
+
+  const page = await readFile(join(root, 'site-docs', 'libs', 'kit-demo.md'), 'utf8');
+  assert.match(page, /kit-demo/);
+  assert.match(
+    page,
+    /import Example1 from '\.\.\/\.\.\/modules\/demo\/examples\/BasicDemo\.en-US\.vue'/,
+  );
+  await assert.rejects(() => readFile(join(root, 'docs', 'libs', 'kit-demo.md'), 'utf8'));
+  const manifest = JSON.parse(
+    await readFile(join(root, 'site-docs', '.uilo-docs', 'manifest.json'), 'utf8'),
+  );
+  assert.equal(manifest.entries[0].slug, 'kit-demo');
+  assert.equal(manifest.entries[0].group, 'tools');
+});
+
+const writeLibraryAt = async (dir, { name = '@uilo/kit-demo', slug = 'kit-demo' } = {}) => {
+  await mkdir(join(dir, 'content'), { recursive: true });
+  await writeFile(join(dir, 'package.json'), JSON.stringify({ name, version: '0.1.0' }));
+  await writeFile(
+    join(dir, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: ${JSON.stringify(name)},
+      slug: ${JSON.stringify(slug)},
+    },
+  },
+};
+`,
+  );
+  await writeFile(join(dir, 'content', 'zh-CN.md'), '中文说明。\n\n## 用法\n\n内容。\n');
+  await writeFile(join(dir, 'content', 'en-US.md'), 'English intro.\n\n## Usage\n\nContent.\n');
+};
+
+test('package input roles support custom files, globs, localized sources and output paths', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const input = join(root, 'sources');
+  await mkdir(join(input, 'meta'), { recursive: true });
+  await mkdir(join(input, 'code'), { recursive: true });
+  await mkdir(join(input, 'demos', 'zh'), { recursive: true });
+  await mkdir(join(input, 'demos', 'en'), { recursive: true });
+  await mkdir(join(input, 'guide', 'zh'), { recursive: true });
+  await mkdir(join(input, 'guide', 'en'), { recursive: true });
+  await mkdir(join(input, 'translations'), { recursive: true });
+  await mkdir(join(input, 'templates'), { recursive: true });
+  await writeFile(
+    join(input, 'meta', 'package.json'),
+    JSON.stringify({ name: '@uilo/kit-custom', version: '0.2.0' }),
+  );
+  await writeFile(
+    join(input, 'meta', 'custom.ts'),
+    `export const meta = {
+  name: 'UCustom',
+  category: 'basic',
+  since: '0.2.0',
+  i18n: {
+    'zh-CN': { title: '自定义组件', description: '中文描述。' },
+    'en-US': { title: 'Custom', description: 'English description.' },
+  },
+} as const;
+`,
+  );
+  await writeFile(
+    join(input, 'code', 'custom.types.ts'),
+    `export interface Props {
+  /** 是否禁用。 */
+  disabled?: boolean;
+}
+
+export interface Emits {}
+export interface Slots {}
+`,
+  );
+  await writeFile(
+    join(input, 'code', 'example.spec.ts'),
+    `export interface Props { broken?: never }\n`,
+  );
+  await writeFile(
+    join(input, 'demos', 'zh', 'BasicDemo.vue'),
+    '<template><div>中文示例</div></template>\n',
+  );
+  await writeFile(
+    join(input, 'demos', 'en', 'BasicDemo.vue'),
+    '<template><div>English demo</div></template>\n',
+  );
+  await writeFile(
+    join(input, 'demos', 'zh', 'AdvancedDemo.vue'),
+    '<template><div>中文进阶</div></template>\n',
+  );
+  await writeFile(
+    join(input, 'demos', 'en', 'AdvancedDemo.vue'),
+    '<template><div>English advanced</div></template>\n',
+  );
+  await writeFile(join(input, 'guide', 'zh', '01.md'), '中文正文第一段。');
+  await writeFile(join(input, 'guide', 'zh', '02.md'), '中文正文第二段。');
+  await writeFile(join(input, 'guide', 'en', '01.md'), 'English body one.');
+  await writeFile(join(input, 'guide', 'en', '02.md'), 'English body two.');
+  await writeFile(
+    join(input, 'translations', 'zh-CN.json'),
+    JSON.stringify({
+      'examples.BasicDemo': '基础用法',
+      'examples.AdvancedDemo': '进阶用法',
+      'props.disabled': '禁用',
+    }),
+  );
+  await writeFile(
+    join(input, 'translations', 'en-US.json'),
+    JSON.stringify({
+      'examples.BasicDemo': 'Basic usage',
+      'examples.AdvancedDemo': 'Advanced usage',
+      'props.disabled': 'Disable',
+    }),
+  );
+  await writeFile(
+    join(input, 'templates', 'readme.ejs'),
+    'Auto-generated custom\n\n<%= title %>\n\n<%= content %>\n\n<%= examples %>\n\n<%= api %>\n\n<%= languageSwitch %>\n',
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UCustom',
+      slug: 'custom',
+      input: {
+        root: 'sources',
+        packageJson: 'meta/package.json',
+        meta: 'meta/custom.ts',
+        source: ['code/**/*.ts', '!code/**/*.spec.ts'],
+        examples: {
+          'zh-CN': 'demos/zh/*.vue',
+          'en-US': 'demos/en/*.vue',
+        },
+        content: {
+          'zh-CN': 'guide/zh/*.md',
+          'en-US': 'guide/en/*.md',
+        },
+        i18n: 'translations/{locale}.json',
+        templates: { readme: 'templates/readme.ejs' },
+      },
+      output: {
+        root: 'built/readmes',
+        readme: {
+          'en-US': 'en/README.md',
+          'zh-CN': 'zh/README.{locale}.md',
+        },
+      },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  const en = await readFile(join(root, 'built', 'readmes', 'en', 'README.md'), 'utf8');
+  assert.match(en, /Auto-generated custom/);
+  assert.match(en, /UCustom Custom/);
+  assert.match(en, /English demo/);
+  assert.match(en, /Basic usage/);
+  assert.match(en, /Advanced usage/);
+  assert.match(en, /English body one/);
+  assert.match(en, /English body two/);
+  assert.match(en, /disabled/);
+  assert.doesNotMatch(en, /broken/);
+  assert.match(en, /built\/readmes\/zh\/README\.zh-CN\.md/);
+  const zh = await readFile(join(root, 'built', 'readmes', 'zh', 'README.zh-CN.md'), 'utf8');
+  assert.match(zh, /自定义组件/);
+  assert.match(zh, /中文示例/);
+  assert.match(zh, /基础用法/);
+  assert.match(zh, /进阶用法/);
+  assert.match(zh, /中文正文第二段/);
+  await assert.rejects(() => readFile(join(root, 'README.md'), 'utf8'));
+
+  execFileSync('node', [generate, '--root', root, '--check', '--readmes']);
+});
+
+test('site input globs/ignore and separate output paths work for arbitrary layouts', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeLibraryAt(join(root, 'workspace', 'packages', 'alpha'), {
+    name: '@uilo/kit-alpha',
+    slug: 'kit-alpha',
+  });
+  await writeLibraryAt(join(root, 'workspace', 'packages', 'internal'), {
+    name: '@uilo/kit-internal',
+    slug: 'kit-internal',
+  });
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'platform',
+      routes: { library: 'libs' },
+      input: {
+        root: 'workspace',
+        entries: [
+          { dir: 'packages/*', group: 'ui', ignore: 'packages/internal/**' },
+        ],
+      },
+      output: {
+        root: 'site-output',
+        pages: 'content',
+        sidebar: 'config/sidebar.json',
+        manifest: 'meta/manifest.json',
+        missing: 'meta/missing.json',
+      },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--with-readmes']);
+
+  assert.ok(
+    (await readFile(join(root, 'site-output', 'content', 'libs', 'kit-alpha.md'), 'utf8')).includes(
+      'kit-alpha',
+    ),
+  );
+  assert.ok(
+    (
+      await readFile(join(root, 'site-output', 'content', 'zh-CN', 'libs', 'kit-alpha.md'), 'utf8')
+    ).includes('kit-alpha'),
+  );
+  await assert.rejects(() =>
+    readFile(join(root, 'site-output', 'content', 'libs', 'kit-internal.md'), 'utf8'),
+  );
+  await assert.rejects(() => readFile(join(root, 'docs', 'libs', 'kit-alpha.md'), 'utf8'));
+  const sidebar = JSON.parse(
+    await readFile(join(root, 'site-output', 'config', 'sidebar.json'), 'utf8'),
+  );
+  assert.ok(Array.isArray(sidebar['en-US']));
+  const manifest = JSON.parse(
+    await readFile(join(root, 'site-output', 'meta', 'manifest.json'), 'utf8'),
+  );
+  assert.deepEqual(
+    manifest.entries.map((entry) => [entry.slug, entry.group]),
+    [['kit-alpha', 'ui']],
+  );
+  assert.equal(manifest.missing, 'meta/missing.json');
+  assert.match(
+    await readFile(join(root, 'workspace', 'packages', 'alpha', 'README.md'), 'utf8'),
+    /Auto-generated/,
+  );
+  assert.match(
+    await readFile(join(root, 'workspace', 'packages', 'alpha', 'README.zh-CN.md'), 'utf8'),
+    /自动生成/,
+  );
+  await assert.rejects(() =>
+    readFile(join(root, 'workspace', 'packages', 'internal', 'README.md'), 'utf8'),
+  );
+});
+
+test('glob path errors report unmatched patterns and ambiguous single files', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'workspace', 'packages'), { recursive: true });
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'platform',
+      input: { root: 'workspace', entries: [{ dir: 'missing/*', group: 'ui' }] },
+      output: { root: 'out' },
+    },
+  },
+};
+`,
+  );
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root], { stdio: 'pipe' }),
+    /未匹配到目录/,
+  );
+
+  const packageRoot = await tempRoot();
+  t.after(() => rm(packageRoot, { recursive: true, force: true }));
+  await writeComponent(packageRoot);
+  await mkdir(join(packageRoot, 'api'), { recursive: true });
+  await writeFile(join(packageRoot, 'api', 'a.ts'), 'export const a = 1;\n');
+  await writeFile(join(packageRoot, 'api', 'b.ts'), 'export const b = 1;\n');
+  await writeFile(
+    join(packageRoot, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UDemo',
+      slug: 'demo',
+      input: { entry: 'api/*.ts' },
+      output: { root: 'built' },
+    },
+  },
+};
+`,
+  );
+  assert.throws(
+    () =>
+      execFileSync('node', [generate, '--root', packageRoot, '--standalone'], { stdio: 'pipe' }),
+    /匹配到多个文件/,
+  );
+});
+
+test('public package entry exports usable plugin and build APIs', async () => {
+  const mod = await import('../src/index.mjs');
+  assert.equal(typeof mod.definePlugin, 'function');
+  assert.equal(typeof mod.buildSite, 'function');
+  assert.equal(typeof mod.buildReadme, 'function');
+  assert.equal(typeof mod.checkDocs, 'function');
+});
+
+test('dry-run writes nothing and json emits structured logs', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@uilo/guide-demo' }));
+  await writeFile(join(root, 'content', 'zh-CN.md'), '指南正文。\n');
+  await writeFile(join(root, 'content', 'en-US.md'), 'Guide body.\n');
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: { package: { kind: 'guide', name: 'Guide', slug: 'guide' } },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone', '--dry-run']);
+  await assert.rejects(() => readFile(join(root, 'README.md'), 'utf8'));
+
+  const stdout = execFileSync('node', [cli, '--json', '--root', root, '--standalone'], {
+    encoding: 'utf8',
+  });
+  const records = stdout
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  assert.ok(
+    records.some((record) => record.level === 'info' && record.code === 'cli.docs.generatedReadme'),
+  );
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /Guide/);
+
+  assert.throws(
+    () =>
+      execFileSync('node', [cli, '--json', '--root', root, 'readme', '--component', 'missing'], {
+        stdio: 'pipe',
+      }),
+    (error) => {
+      const record = JSON.parse(error.stderr.toString('utf8').trim());
+      return record.level === 'error' && record.code === 'cli.docs.error';
+    },
+  );
+});
+
+test('check honors --only and component selection filters README generation', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const alpha = join(root, 'basic', 'alpha');
+  const beta = join(root, 'basic', 'beta');
+  await writeComponent(alpha);
+  await writeComponent(beta);
+  await writeFile(
+    join(alpha, 'src', 'i18n', 'en-US.json'),
+    JSON.stringify(
+      {
+        'props.disabled': 'Whether disabled.',
+        'examples.BasicDemo': 'Basic usage',
+        'examples.AdvancedDemo': 'Advanced usage',
+      },
+      null,
+      2,
+    ),
+  );
+
+  execFileSync('node', [generate, '--root', root, '--check', '--only', 'basic/alpha']);
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--check'], { stdio: 'pipe' }),
+    /slug 重复|missing English copy/,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--component', 'beta']);
+  assert.match(await readFile(join(beta, 'README.md'), 'utf8'), /UDemo/);
+  await assert.rejects(() => readFile(join(alpha, 'README.md'), 'utf8'));
+});
+
+test('site regeneration only removes previous manifest pages and keeps manual files', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const packages = join(root, 'packages');
+  for (const slug of ['alpha', 'beta']) {
+    const dir = join(packages, slug);
+    await writeComponent(dir);
+    await writeFile(
+      join(dir, 'uilo.config.mjs'),
+      `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UDemo',
+      slug: ${JSON.stringify(slug)},
+    },
+  },
+};
+`,
+    );
+  }
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { root: 'packages', entries: [{ dir: '*', group: 'basic' }] },
+      output: { root: 'docs' },
+    },
+  },
+};
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root]);
+  const manual = join(root, 'docs', 'zh-CN', 'components', 'manual.md');
+  await writeFile(manual, '# manual\n');
+  await rm(join(packages, 'beta'), { recursive: true, force: true });
+  execFileSync('node', [generate, '--root', root]);
+
+  assert.match(await readFile(manual, 'utf8'), /manual/);
+  assert.match(
+    await readFile(join(root, 'docs', 'zh-CN', 'components', 'alpha.md'), 'utf8'),
+    /UDemo/,
+  );
+  await assert.rejects(() =>
+    readFile(join(root, 'docs', 'zh-CN', 'components', 'beta.md'), 'utf8'),
+  );
+});
+
+test('README rewrites site-base links to absolute docs URLs', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(
+    join(root, 'content', 'zh-CN.md'),
+    '配置见 [DocsConfig](/zh-CN/packages/config#type-DocsConfig)。\n',
+  );
+  await writeFile(
+    join(root, 'content', 'en-US.md'),
+    'See [DocsConfig](/packages/config#type-DocsConfig).\n',
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'component',
+      name: 'UDemo',
+      slug: 'demo',
+      siteId: 'cli',
+      sitePath: 'components/demo',
+    },
+  },
+};
+`,
+  );
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  assert.match(
+    await readFile(join(root, 'README.zh-CN.md'), 'utf8'),
+    /https:\/\/uiloorg\.github\.io\/cli\/zh-CN\/packages\/config#type-DocsConfig/,
+  );
+  assert.match(
+    await readFile(join(root, 'README.md'), 'utf8'),
+    /https:\/\/uiloorg\.github\.io\/cli\/packages\/config#type-DocsConfig/,
+  );
+});
+
+test('site entries ignore supports glob patterns', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const slug of ['alpha', 'internal']) {
+    const dir = join(root, 'packages', slug);
+    await writeComponent(dir);
+    await writeFile(
+      join(dir, 'uilo.config.mjs'),
+      `export default {
+  docs: {
+    package: { kind: 'component', name: 'UDemo', slug: ${JSON.stringify(slug)} },
+  },
+};
+`,
+    );
+  }
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { entries: [{ dir: 'packages/*', group: 'basic' }] },
+      output: { root: 'docs' },
+      ignore: ['packages/internal/**'],
+    },
+  },
+};
+`,
+  );
+  execFileSync('node', [generate, '--root', root]);
+  assert.match(await readFile(join(root, 'docs', 'components', 'alpha.md'), 'utf8'), /UDemo/);
+  await assert.rejects(() => readFile(join(root, 'docs', 'components', 'internal.md'), 'utf8'));
+});
+
+test('nested area pages use relative example and theme imports from the copied location', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'packages', 'alpha');
+  await writeComponent(dir);
+  await writeFile(
+    join(dir, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: { kind: 'component', name: 'UDemo', slug: 'alpha' },
+  },
+};
+`,
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { entries: [{ dir: 'packages/alpha', group: 'basic' }] },
+      output: { root: 'docs' },
+      areas: [
+        {
+          id: 'guides',
+          path: 'guides/components',
+          title: { 'zh-CN': '指南', 'en-US': 'Guides' },
+          kinds: ['component'],
+        },
+      ],
+    },
+  },
+};
+`,
+  );
+  execFileSync('node', [generate, '--root', root]);
+  const areaPage = await readFile(join(root, 'docs', 'guides', 'components', 'alpha.md'), 'utf8');
+  assert.match(areaPage, /from '\.\.\/\.\.\/\.\.\/packages\/alpha\/examples\/BasicDemo\.vue'/);
+  assert.match(areaPage, /from '\.\.\/\.\.\/\.vitepress\/components\/DocLink\.vue'/);
+  const page = await readFile(join(root, 'docs', 'components', 'alpha.md'), 'utf8');
+  assert.match(page, /from '\.\.\/\.\.\/packages\/alpha\/examples\/BasicDemo\.vue'/);
+  assert.match(page, /from '\.\.\/\.vitepress\/components\/DocLink\.vue'/);
 });

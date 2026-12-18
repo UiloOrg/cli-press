@@ -56,7 +56,7 @@ test('configured CLI package renders commands and uses an EJS README template', 
               options: [{ name: '--template', default: 'vue', description: '模板' }],
             },
           ],
-          templates: { readme: 'templates/readme.ejs' },
+          input: { templates: { readme: 'templates/readme.ejs' } },
         },
       },
     };
@@ -110,8 +110,8 @@ export const demo = (value: string): string => value;
       docs: {
         site: {
           siteId: 'platform',
-          outDir: 'docs',
-          sources: [{ dir: 'packages', group: 'libraries' }],
+          input: { entries: [{ dir: 'packages/*', group: 'libraries' }] },
+          output: { root: 'docs' },
           routes: { library: 'libs' },
           categories: { libraries: { label: { 'zh-CN': '库', 'en-US': 'Libraries' } } },
           plugins: [
@@ -181,7 +181,8 @@ test('check reports hand-written README and passes after readme generation', asy
   await writeFile(join(root, 'README.md'), '# hand written\n');
   await writeFile(join(root, 'README.zh-CN.md'), '# 手写\n');
 
-  assert.throws(() => run(['check', '--readmes'], root), /禁止手写|缺少语言切换/);
+  assert.throws(() => run(['check', '--readmes'], root), /Documentation check failed/);
+  assert.throws(() => run(['check', '--readmes', '--lang', 'zh-CN'], root), /校验失败/);
 
   run(['readme'], root);
   run(['check', '--readmes'], root);
@@ -231,8 +232,8 @@ test('site config aggregates component packages with explicit kind', async (t) =
       docs: {
         site: {
           siteId: 'kit',
-          outDir: 'docs',
-          sources: [{ dir: 'packages/basic', group: 'basic' }],
+          input: { entries: [{ dir: 'packages/basic/*', group: 'basic' }] },
+          output: { root: 'docs' },
           routes: { component: 'components' },
         },
       },
@@ -256,10 +257,62 @@ test('standalone library without docs.package is rejected in config mode', async
   await writePackage(root);
   await writeFile(
     join(root, CONFIG_FILE),
-    "export default { docs: { site: { siteId: 'platform', outDir: 'docs', sources: [{ dir: 'packages', group: 'libs' }] } } };\n",
+    "export default { docs: { site: { siteId: 'platform', input: { entries: [{ dir: 'packages/*', group: 'libs' }] }, output: { root: 'docs' } } } };\n",
   );
   await mkdir(join(root, 'packages', 'demo'), { recursive: true });
   await writeFile(join(root, 'packages', 'demo', 'package.json'), JSON.stringify({ name: 'demo' }));
 
-  assert.throws(() => run([], root), /缺少 docs\.package 配置/);
+  assert.throws(() => run([], root), /Missing docs\.package configuration/);
+  assert.throws(() => run(['--lang', 'zh-CN'], root), /缺少 docs\.package 配置/);
+});
+
+test('site config readmes generates README files for each entry', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pkg = join(root, 'packages', 'demo');
+  await writePackage(pkg, { name: '@uilo/platform-demo' });
+  await writeFile(
+    join(pkg, 'src', 'index.ts'),
+    '/** 演示函数。 */\nexport const demo = (value: string): string => value;\n',
+  );
+  await writeFile(
+    join(pkg, CONFIG_FILE),
+    `export default {
+      docs: {
+        package: {
+          kind: 'library',
+          name: '@uilo/platform-demo',
+          slug: 'demo',
+          siteId: 'platform',
+          sitePath: 'libs/demo',
+        },
+      },
+    };
+`,
+  );
+  await writeFile(
+    join(root, CONFIG_FILE),
+    `export default {
+      docs: {
+        site: {
+          siteId: 'platform',
+          readmes: true,
+          input: { entries: [{ dir: 'packages/*', group: 'libraries' }] },
+          output: { root: 'docs' },
+          routes: { library: 'libs' },
+          categories: { libraries: { label: { 'zh-CN': '库', 'en-US': 'Libraries' } } },
+        },
+      },
+    };
+`,
+  );
+
+  run([], root);
+  assert.match(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
+  assert.match(await readFile(join(pkg, 'README.zh-CN.md'), 'utf8'), /自动生成/);
+
+  await rm(join(pkg, 'README.md'));
+  await rm(join(pkg, 'README.zh-CN.md'));
+  run(['--with-readmes'], root);
+  assert.match(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
 });

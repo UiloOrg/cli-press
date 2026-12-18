@@ -1,7 +1,7 @@
 import { configureDocs, runDocs } from './generate.mjs';
 
-export { configureDocs, definePlugin, parseArgs, runDocs, runDocsCli } from './generate.mjs';
-export { createPluginContext, runPlugins, writePluginOutputs } from './plugins.mjs';
+export { configureDocs, parseArgs, runDocs, runDocsCli, runDocsCommand } from './generate.mjs';
+export { createPluginContext, definePlugin, runPlugins, writePluginOutputs } from './plugins.mjs';
 
 const runWith = async (options, command) => {
   configureDocs({ ...options, command });

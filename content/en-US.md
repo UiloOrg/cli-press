@@ -242,7 +242,7 @@ docs: {
 | `cli`       | Static Commander chain parsing, or `docs.package.commands` | Commands, aliases, arguments, options, defaults and examples |
 | `guide`     | Bilingual `content` and titles                             | Guide page without API source requirement                    |
 
-Commander parsing supports only a static chained subset (`program.command/.option/.requiredOption/.argument(s)/.alias/.description`, etc.); declare dynamic `.addCommand`, `.aliases([...])` or variable arguments via `docs.package.commands`. `commands` entries use [`CliCommandDoc`](/packages/config#type-CliCommandDoc):
+Commander parsing supports only a static chained subset (`program.command/.option/.requiredOption/.argument(s)/.alias/.description`, etc.); declare dynamic `.addCommand`, `.aliases([...])` or variable arguments via `docs.package.commands`. Commands declared with `{ hidden: true }` or `{ noHelp: true }` are skipped and not documented. `commands` entries use [`CliCommandDoc`](/packages/config#type-CliCommandDoc):
 
 ```ts
 docs: {

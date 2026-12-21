@@ -1,6 +1,6 @@
 {
   "name": "@uilo/cli-docs",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Uilo 组件文档生成与翻译",
   "type": "module",
   "bin": {
@@ -22,14 +22,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
-    "test:rules": "uilo-rules index --write && uilo-rules validate && uilo-rules check-rules && uilo-rules index --check",
+    "test:rules": "uilo-rules check",
     "prepare": "simple-git-hooks",
     "release": "uilo-release"
   },
   "dependencies": {
     "typescript": "^5.7.2",
     "@uilo/config": "^0.2.19",
-    "@uilo/cli-rules": "^0.2.0",
+    "@uilo/cli-rules": "^0.3.0",
     "ejs": "^3.1.10",
     "@uilo/cli-i18n": "^0.1.0"
   },

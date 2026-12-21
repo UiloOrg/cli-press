@@ -346,7 +346,7 @@ docs: {
 | `cli`       | 静态解析 Commander 链式源码，或 `docs.package.commands` | 命令、别名、参数、选项、默认值与示例 |
 | `guide`     | 双语 `content` 与标题描述                               | 指南页面，不要求 API 源码            |
 
-Commander 解析仅覆盖静态链式子集（`program.command/.option/.requiredOption/.argument(s)/.alias/.description` 等）；动态 `.addCommand`、`.aliases([...])`、变量参数请用 `docs.package.commands` 声明。`commands` 使用 [`CliCommandDoc`](https://uiloorg.github.io/cli/zh-CN/packages/config#type-CliCommandDoc)：
+Commander 解析仅覆盖静态链式子集（`program.command/.option/.requiredOption/.argument(s)/.alias/.description` 等）；动态 `.addCommand`、`.aliases([...])`、变量参数请用 `docs.package.commands` 声明；声明为 `{ hidden: true }` 或 `{ noHelp: true }` 的隐藏命令不会生成命令文档。`commands` 使用 [`CliCommandDoc`](https://uiloorg.github.io/cli/zh-CN/packages/config#type-CliCommandDoc)：
 
 ```ts
 docs: {

@@ -176,6 +176,16 @@ const flattenChain = (expression) => {
 const stringLiteral = (node) =>
   node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : '';
 
+const commandIsHidden = (node) => {
+  if (!node || !ts.isObjectLiteralExpression(node)) return false;
+  return node.properties.some((property) => {
+    if (!ts.isPropertyAssignment(property) || !property.name) return false;
+    const name = ts.isIdentifier(property.name) ? property.name.text : stringLiteral(property.name);
+    const enabled = property.initializer.kind === ts.SyntaxKind.TrueKeyword;
+    return enabled && (name === 'hidden' || name === 'noHelp');
+  });
+};
+
 const staticValue = (node) => {
   if (!node) return undefined;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -448,6 +458,7 @@ export const parseCliCommands = (
               args: [],
               options: [],
             };
+            if (commandIsHidden(call.args[1])) command.hidden = true;
             if (!existing) program.commands.push(command);
             if (!existing) {
               for (const arg of signature.args) {
@@ -494,6 +505,7 @@ export const parseCliCommands = (
       });
     }
     for (const command of program.commands) {
+      if (command.hidden) continue;
       result.push({
         name: command.name,
         ...(command.aliases?.length ? { aliases: command.aliases } : {}),

@@ -2010,12 +2010,140 @@ test('glob path errors report unmatched patterns and ambiguous single files', as
   );
 });
 
-test('public package entry exports usable plugin and build APIs', async () => {
+test('public package entry exports only usable plugin and build APIs', async () => {
   const mod = await import('../src/index.mjs');
-  assert.equal(typeof mod.definePlugin, 'function');
-  assert.equal(typeof mod.buildSite, 'function');
-  assert.equal(typeof mod.buildReadme, 'function');
-  assert.equal(typeof mod.checkDocs, 'function');
+  assert.deepEqual(Object.keys(mod).sort(), [
+    'buildReadme',
+    'buildSite',
+    'checkDocs',
+    'definePlugin',
+  ]);
+});
+
+test('programmatic buildReadme returns written README paths', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  const mod = await import('../src/index.mjs');
+
+  const result = await mod.buildReadme({ root });
+
+  assert.equal(result.command, 'readme');
+  assert.equal(result.entries, 1);
+  assert.equal(typeof result.outputDir, 'string');
+  assert.deepEqual(result.readmes.sort(), [join(root, 'README.md'), join(root, 'README.zh-CN.md')]);
+});
+
+test('programmatic checkDocs returns the validated entry count', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'i18n', 'en-US.json'),
+    JSON.stringify(
+      {
+        'props.disabled': 'Whether disabled.',
+        'examples.BasicDemo': 'Basic usage',
+        'examples.AdvancedDemo': 'Advanced usage',
+      },
+      null,
+      2,
+    ),
+  );
+  const mod = await import('../src/index.mjs');
+  await mod.buildReadme({ root });
+
+  const result = await mod.checkDocs({
+    root,
+    standalone: true,
+    checkReadmes: true,
+  });
+
+  assert.equal(result.command, 'check');
+  assert.equal(result.entries, 1);
+  assert.deepEqual(result.readmes, []);
+});
+
+test('programmatic buildSite returns site metadata and generated README paths', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pkgDir = join(root, 'packages', 'guide');
+  await mkdir(join(pkgDir, 'content'), { recursive: true });
+  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({ name: '@uilo/guide-demo' }));
+  await writeFile(
+    join(pkgDir, 'uilo.config.mjs'),
+    `export default { docs: { package: { kind: 'guide', name: 'Guide', slug: 'guide' } } };\n`,
+  );
+  await writeFile(join(pkgDir, 'content', 'zh-CN.md'), '指南正文。\n');
+  await writeFile(join(pkgDir, 'content', 'en-US.md'), 'Guide body.\n');
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: '@uilo/root', private: true }),
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default { docs: { site: { siteId: 'kit', input: { entries: [{ dir: ['packages/*'], group: 'guide' }] }, output: { root: 'docs', nav: 'nav/plugin.json' }, nav: { 'en-US': [{ text: 'Site nav', link: '/site/' }] }, sidebar: { 'en-US': [{ text: 'Site sidebar', items: [] }] }, plugins: [{ name: 'nav-probe', render(ctx) { ctx.addNav('en-US', { text: 'Guide', link: '/guide/' }); } }] } } };\n`,
+  );
+  const mod = await import('../src/index.mjs');
+
+  const result = await mod.buildSite({ root, withReadmes: true });
+
+  assert.equal(result.command, 'site');
+  assert.equal(result.entries, 1);
+  assert.equal(result.siteId, 'kit');
+  assert.equal(result.outputDir, join(root, 'docs'));
+  assert.deepEqual(result.readmes.sort(), [
+    join(pkgDir, 'README.md'),
+    join(pkgDir, 'README.zh-CN.md'),
+  ]);
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'docs', 'nav', 'plugin.json'), 'utf8')), {
+    'zh-CN': [],
+    'en-US': [
+      { text: 'Site nav', link: '/site/' },
+      { text: 'Guide', link: '/guide/' },
+    ],
+  });
+  const sidebar = JSON.parse(
+    await readFile(join(root, 'docs', '.vitepress', 'sidebar.json'), 'utf8'),
+  );
+  assert.ok(sidebar['en-US'].some((item) => item.text === 'Site sidebar'));
+});
+
+test('site templates override overview/theme pages and check validates syntax', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pkgDir = join(root, 'packages', 'basic');
+  await writeComponent(pkgDir);
+  await writeFile(
+    join(pkgDir, 'uilo.config.mjs'),
+    `export default { docs: { package: { kind: 'component', name: 'Demo', slug: 'demo' } } };\n`,
+  );
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: '@uilo/root', private: true }),
+  );
+  await mkdir(join(root, 'templates'), { recursive: true });
+  const overviewTemplate = join(root, 'templates', 'overview.ejs');
+  await writeFile(overviewTemplate, '# OVR <%= style %> <%= entries.length %>\n\n<%- content %>\n');
+  await writeFile(
+    join(root, 'templates', 'theme.ejs'),
+    '# THEME <%= theme.title %>\n\n<%- content %>\n',
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default { docs: { site: { siteId: 'kit', input: { entries: [{ dir: ['packages/*'], group: 'basic' }] }, output: { root: 'docs' }, overview: { style: 'gallery', title: { 'zh-CN': '总览', 'en-US': 'Overview' } }, themePage: { 'en-US': { title: 'Theme', lead: 'Lead', overview: 'All', sections: [{ title: 'One', body: 'Body' }] } }, templates: { overview: 'templates/overview.ejs', theme: 'templates/theme.ejs' } } } };\n`,
+  );
+  const mod = await import('../src/index.mjs');
+
+  await mod.buildSite({ root });
+
+  const overview = await readFile(join(root, 'docs', 'components', 'index.md'), 'utf8');
+  assert.match(overview, /^# OVR gallery 1\n/);
+  const theme = await readFile(join(root, 'docs', 'components', 'theme-customize.md'), 'utf8');
+  assert.match(theme, /^# THEME Theme\n/);
+
+  await writeFile(overviewTemplate, '<% if (\n');
+  await assert.rejects(() => mod.checkDocs({ root }), /docs\.site\.templates\.overview/);
 });
 
 test('dry-run writes nothing and json emits structured logs', async (t) => {
@@ -2206,7 +2334,7 @@ test('site entries ignore supports glob patterns', async (t) => {
       siteId: 'kit',
       input: { entries: [{ dir: 'packages/*', group: 'basic' }] },
       output: { root: 'docs' },
-      ignore: ['packages/internal/**'],
+      ignore: 'packages/internal/**',
     },
   },
 };

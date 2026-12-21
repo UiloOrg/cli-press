@@ -313,6 +313,32 @@ test('site config readmes generates README files for each entry', async (t) => {
 
   await rm(join(pkg, 'README.md'));
   await rm(join(pkg, 'README.zh-CN.md'));
-  run(['--with-readmes'], root);
+  run(['build', '--readmes'], root);
   assert.match(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
+});
+
+test('CLI commands expose scoped options and reject unsupported flags', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const rootHelp = run(['--help'], root);
+  assert.match(rootHelp, /build/);
+  assert.match(rootHelp, /readme/);
+  assert.doesNotMatch(rootHelp, /--readmes/);
+
+  const buildHelp = run(['build', '--help'], root);
+  assert.match(buildHelp, /-R, --readmes/);
+  assert.doesNotMatch(buildHelp, /--standalone/);
+
+  const readmeHelp = run(['readme', '--help'], root);
+  assert.match(readmeHelp, /--component/);
+  assert.match(readmeHelp, /--dry-run/);
+  assert.doesNotMatch(readmeHelp, /--standalone|--page-template|--readmes/);
+
+  assert.match(run(['-l', 'zh-CN', 'build', '--help'], root), /同时为聚合站点各条目生成 README/);
+  assert.throws(
+    () => run(['translate', '--template', 'missing.ejs'], root),
+    /unknown option '--template'/,
+  );
+  assert.throws(() => run(['check', '--dry-run'], root), /unknown option '--dry-run'/);
 });

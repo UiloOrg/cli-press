@@ -342,6 +342,13 @@ const usageFor = (name, args, options) => {
   return parts.join(' ');
 };
 
+const rootUsageFor = (name, usage, args, options) => {
+  const fallback = usageFor(name, args, options);
+  const value = String(usage ?? '').trim();
+  if (!value) return fallback;
+  return value === name || value.startsWith(`${name} `) ? value : `${name} ${value}`;
+};
+
 /** 从 Commander 命令声明解析命令、参数与选项；描述支持 t('key')、text(zh, en) 与字面量。 */
 export const parseCliCommands = (
   text,
@@ -481,7 +488,7 @@ export const parseCliCommands = (
       result.push({
         name: rootName,
         summary: program.description ?? { 'zh-CN': '', 'en-US': '' },
-        usage: program.usage || usageFor(rootName, program.args, program.options),
+        usage: rootUsageFor(rootName, program.usage, program.args, program.options),
         args: program.args,
         options: program.options,
       });

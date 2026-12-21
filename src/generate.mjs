@@ -9,6 +9,7 @@ import { loadUiloConfig, siteUrl as buildSiteUrl, validateUiloConfig } from '@ui
 import ejs from 'ejs';
 import ts from 'typescript';
 
+import { wantsJsonOutput } from './cli-args.mjs';
 import { parseCliCommandsForPackage } from './cli-parse.mjs';
 import { createDocsCli } from './i18n.mjs';
 import { resolvePackagePaths, resolveSiteEntries, resolveSitePaths } from './model.mjs';
@@ -25,7 +26,7 @@ const useCliArgv = (argv) => {
   const cli = createDocsCli(argv);
   docsI18n = cli.i18n;
   docsReporter = cli.reporter;
-  docsJson = argv.includes('--json');
+  docsJson = wantsJsonOutput(argv);
 };
 const report = (level, code, params = {}, data = {}) => {
   if (docsJson) {
@@ -74,13 +75,14 @@ function defaultOutputPaths(base) {
     root: base,
     pages: base,
     sidebar: join(base, '.vitepress', 'sidebar.json'),
+    nav: join(base, '.vitepress', 'nav.json'),
     manifest: join(base, '.uilo-docs', 'manifest.json'),
     missing: join(base, 'i18n-missing.json'),
   };
 }
 
 export const configureDocs = (options = {}) => {
-  if (options.root !== undefined) root = resolve(options.root);
+  root = options.root === undefined ? process.cwd() : resolve(options.root);
   docsExplicit = options.docs !== undefined;
   docsDir = resolve(options.docs ?? join(root, '..', 'docs'));
   outputPaths = defaultOutputPaths(docsDir);
@@ -1726,6 +1728,32 @@ const entryDescription = (entry, locale) => {
   return configText(entry.description, locale) || '';
 };
 
+const siteTemplateData = ({ components, extras, locale, scope, content }, extra = {}) => ({
+  locale,
+  route: scope.path ?? overviewRoute(),
+  style: siteConfig?.overview?.style === 'gallery' ? 'gallery' : 'list',
+  scope,
+  title:
+    configText(scope.title, locale) ||
+    configText(siteConfig?.overview?.title, locale) ||
+    siteConfig?.siteId ||
+    packageConfig?.siteId ||
+    'package',
+  intro: configText(scope.intro, locale) || configText(siteConfig?.overview?.intro, locale) || '',
+  components,
+  extras,
+  entries: [...components, ...extras],
+  content,
+  text: TEXT[locale],
+  ...extra,
+});
+
+const applySiteTemplate = async (name, content, data) => {
+  const template = siteConfig?.templates?.[name];
+  if (!template) return content;
+  return renderTemplateFile(resolveTemplateFile(root, template), data);
+};
+
 const renderOverview = async (components, extras, locale, scope = {}) => {
   const t = (key) => text(locale, key);
   const gallery = siteConfig?.overview?.style === 'gallery';
@@ -1763,7 +1791,15 @@ const renderOverview = async (components, extras, locale, scope = {}) => {
         if (whenToUse) lines.push(`**${t('whenToUse')}${labelSuffix(locale)}${whenToUse}`, '');
       }
     }
-    return { overview: `${lines.join('\n').trimEnd()}\n`, themePage: '' };
+    const overview = `${lines.join('\n').trimEnd()}\n`;
+    return {
+      overview: await applySiteTemplate(
+        'overview',
+        overview,
+        siteTemplateData({ components, extras, locale, scope, content: overview }),
+      ),
+      themePage: '',
+    };
   }
   const intro = configText(siteConfig?.overview?.intro, locale) || t('overviewIntro');
   const vpDepth = locale === DEFAULT_LOCALE ? '../.vitepress' : '../../.vitepress';
@@ -1811,8 +1847,14 @@ ${imports.join('\n')}
 </script>
 `;
 
+  const overviewContent = await applySiteTemplate(
+    'overview',
+    overview,
+    siteTemplateData({ components, extras, locale, scope, content: overview }),
+  );
+
   const theme = siteConfig?.themePage?.[locale] ?? siteConfig?.themePage?.[DEFAULT_LOCALE];
-  if (!theme) return { overview, themePage: '' };
+  if (!theme) return { overview: overviewContent, themePage: '' };
   const themeSections = sections.replace(/^## /gm, '### ');
   const themeImports = [
     ...imports,
@@ -1852,7 +1894,22 @@ ${themeImports.join('\n')}
 </script>
 `;
 
-  return { overview, themePage };
+  const renderedTheme = await applySiteTemplate(
+    'theme',
+    themePage,
+    siteTemplateData(
+      { components, extras, locale, scope, content: themePage },
+      {
+        title: theme.title,
+        lead: theme.lead,
+        overview: theme.overview,
+        sections: theme.sections,
+        theme,
+      },
+    ),
+  );
+
+  return { overview: overviewContent, themePage: renderedTheme };
 };
 
 const localeRoot = (locale) => join(outputPaths.pages, locale === DEFAULT_LOCALE ? '' : locale);
@@ -3182,6 +3239,26 @@ const loadStandaloneExtra = async () => {
   return loadExtraEntry(root, { group, member, kind, config: packageConfig });
 };
 
+const mergeSiteSidebar = (base, extra) => {
+  if (extra === undefined) return base;
+  if (Array.isArray(base) && Array.isArray(extra)) return [...base, ...extra];
+  if (
+    base &&
+    extra &&
+    typeof base === 'object' &&
+    typeof extra === 'object' &&
+    !Array.isArray(base) &&
+    !Array.isArray(extra)
+  ) {
+    const merged = { ...base };
+    for (const [key, value] of Object.entries(extra)) {
+      merged[key] = mergeSiteSidebar(base[key], value);
+    }
+    return merged;
+  }
+  return extra;
+};
+
 const writeSidebar = async (components, extras, pluginSidebar = {}) => {
   await mkdir(dirname(outputPaths.sidebar), { recursive: true });
   const areas = siteConfig?.areas ?? [];
@@ -3219,7 +3296,28 @@ const writeSidebar = async (components, extras, pluginSidebar = {}) => {
       'en-US': buildSidebar(components, extras, 'en-US'),
     };
   }
+  if (siteConfig?.sidebar) sidebar = mergeSiteSidebar(sidebar, siteConfig.sidebar);
+  await mkdir(dirname(outputPaths.sidebar), { recursive: true });
   await writeFile(outputPaths.sidebar, `${JSON.stringify(sidebar, null, 2)}\n`);
+};
+
+const writeNav = async (pluginNav = {}) => {
+  const nav = Object.fromEntries(
+    LOCALES.map((locale) => {
+      const configured = siteConfig?.nav?.[locale];
+      const generated = pluginNav?.[locale];
+      return [
+        locale,
+        [
+          ...(Array.isArray(configured) ? configured : []),
+          ...(Array.isArray(generated) ? generated : []),
+        ],
+      ];
+    }),
+  );
+  if (!LOCALES.some((locale) => nav[locale].length > 0)) return;
+  await mkdir(dirname(outputPaths.nav), { recursive: true });
+  await writeFile(outputPaths.nav, `${JSON.stringify(nav, null, 2)}\n`);
 };
 
 const writeManifest = async (entries) => {
@@ -3254,6 +3352,22 @@ const writeManifest = async (entries) => {
   };
   await mkdir(dirname(outputPaths.manifest), { recursive: true });
   await writeFile(outputPaths.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
+};
+
+const checkSiteTemplates = async (errors) => {
+  for (const name of ['overview', 'theme']) {
+    const template = siteConfig?.templates?.[name];
+    if (!template) continue;
+    try {
+      const file = resolveTemplateFile(root, template);
+      const source = await readFile(file, 'utf8');
+      ejs.compile(source, { async: true, filename: file });
+    } catch (error) {
+      errors.push(
+        `docs.site.templates.${name} 无效：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 };
 
 const checkTemplate = async (entry, file, errors) => {
@@ -3365,6 +3479,20 @@ const loadCheckEntries = async ({ readmeMode = false } = {}) => {
   }
 };
 
+const runResult = ({
+  command,
+  entries,
+  siteId = siteConfig?.siteId,
+  outputDir = outputPaths.root,
+  readmes = [],
+}) => ({
+  command,
+  entries,
+  outputDir,
+  siteId,
+  readmes,
+});
+
 const runCheck = async ({ readmeMode = false } = {}) => {
   ensureConfig();
   let entries = await loadCheckEntries({ readmeMode });
@@ -3392,6 +3520,7 @@ const runCheck = async ({ readmeMode = false } = {}) => {
       }),
     );
   }
+  if (siteConfig?.templates) await checkSiteTemplates(errors);
   if (siteConfig?.plugins?.length) {
     const pluginCtx = createPluginContext({
       root,
@@ -3399,6 +3528,7 @@ const runCheck = async ({ readmeMode = false } = {}) => {
       siteId: siteConfig.siteId,
       locales: LOCALES,
       entries,
+      only: onlySet,
       siteConfig,
       packageConfig,
       siteUrl: (pathName, locale) => buildSiteUrl(siteConfig.siteId, pathName, locale),
@@ -3410,6 +3540,7 @@ const runCheck = async ({ readmeMode = false } = {}) => {
     throw new Error(`[docs] ${t('cli.docs.error.checkFailed', { errors: errors.join('\n- ') })}`);
   }
   report('info', 'cli.docs.checkPassed', { count: entries.length }, { count: entries.length });
+  return runResult({ command: 'check', entries: entries.length });
 };
 
 const formatReadmes = (files) => {
@@ -3435,15 +3566,20 @@ const writeLocaleReadmes = async (entry, render) => {
     files.push(file);
   }
   formatReadmes(files);
+  return files;
 };
 
 const writeEntryReadmes = async (entries) => {
+  const files = [];
   for (const entry of entries) {
     if (onlySet && !onlySet.has(entryKey(entry))) continue;
-    await writeLocaleReadmes(entry, (locale) =>
-      entry.kind === 'component' ? renderReadme(entry, locale) : renderExtraReadme(entry, locale),
+    files.push(
+      ...(await writeLocaleReadmes(entry, (locale) =>
+        entry.kind === 'component' ? renderReadme(entry, locale) : renderExtraReadme(entry, locale),
+      )),
     );
   }
+  return files;
 };
 
 const main = async () => {
@@ -3467,9 +3603,15 @@ const main = async () => {
       if (onlySet && !onlySet.has(entryKey(extra))) {
         throw new Error(`[docs] ${t('cli.docs.error.missingEntry')}`);
       }
-      await writeLocaleReadmes(extra, (locale) => renderExtraReadme(extra, locale));
+      const readmes = await writeLocaleReadmes(extra, (locale) => renderExtraReadme(extra, locale));
       report('info', 'cli.docs.generatedReadme', { name: extra.name }, { name: extra.name });
-      return;
+      return runResult({
+        command: 'readme',
+        entries: 1,
+        siteId: extra.siteId,
+        outputDir: root,
+        readmes,
+      });
     }
     const candidates = onlySet
       ? components.filter((item) => onlySet.has(entryKey(item)))
@@ -3484,14 +3626,22 @@ const main = async () => {
           : `[docs] ${t('cli.docs.error.sourceNotFound')}`,
       );
     }
-    await writeLocaleReadmes(component, (locale) => renderReadme(component, locale));
+    const readmes = await writeLocaleReadmes(component, (locale) =>
+      renderReadme(component, locale),
+    );
     report(
       'info',
       'cli.docs.generatedReadme',
       { name: component.packageName },
       { name: component.packageName },
     );
-    return;
+    return runResult({
+      command: 'readme',
+      entries: 1,
+      siteId: component.siteId,
+      outputDir: root,
+      readmes,
+    });
   }
   if (componentName) {
     const found = await loadComponents();
@@ -3499,14 +3649,22 @@ const main = async () => {
     if (!component) {
       throw new Error(`[docs] ${t('cli.docs.error.componentNotFound', { name: componentName })}`);
     }
-    await writeLocaleReadmes(component, (locale) => renderReadme(component, locale));
+    const readmes = await writeLocaleReadmes(component, (locale) =>
+      renderReadme(component, locale),
+    );
     report(
       'info',
       'cli.docs.generatedReadme',
       { name: component.packageName },
       { name: component.packageName },
     );
-    return;
+    return runResult({
+      command: 'readme',
+      entries: 1,
+      siteId: component.siteId,
+      outputDir: root,
+      readmes,
+    });
   }
   if (explicitMetaPath && !componentName) {
     throw new Error(`[docs] ${t('cli.docs.error.metaOption')}`);
@@ -3519,6 +3677,7 @@ const main = async () => {
       docsDir: outputPaths.pages,
       siteId: siteConfig.siteId,
       locales: LOCALES,
+      only: onlySet,
       siteConfig,
       packageConfig,
       siteUrl: (pathName, locale) => buildSiteUrl(siteConfig.siteId, pathName, locale),
@@ -3537,11 +3696,12 @@ const main = async () => {
     if (!onlySet) await cleanupPreviousManifestPages();
     for (const locale of LOCALES) await writeLocale(siteComponents, locale, siteExtras);
     await writeExtras(siteExtras);
-    if (withReadmes || siteConfig.readmes) await writeEntryReadmes(entries);
+    const readmes = withReadmes || siteConfig.readmes ? await writeEntryReadmes(entries) : [];
     await runPlugins(plugins, 'render', pluginCtx);
     await writePluginOutputs(pluginCtx);
     await writeMissing(siteComponents, siteExtras);
     await writeSidebar(siteComponents, siteExtras, pluginCtx.sidebar);
+    await writeNav(pluginCtx.nav);
     await writeManifest(entries);
     await runPlugins(plugins, 'afterRender', pluginCtx);
     report(
@@ -3550,7 +3710,7 @@ const main = async () => {
       { count: entries.length, siteId: siteConfig.siteId },
       { count: entries.length, siteId: siteConfig.siteId },
     );
-    return;
+    return runResult({ command: 'site', entries: entries.length, readmes });
   }
 
   const legacyComponents = await loadComponents();
@@ -3565,23 +3725,25 @@ const main = async () => {
     { count: legacyComponents.length },
     { count: legacyComponents.length },
   );
+  return runResult({
+    command: 'site',
+    entries: legacyComponents.length + extras.length,
+  });
 };
 
-export const runDocs = async () => {
-  await main();
-};
+export const runDocs = async () => main();
 
 export const runDocsCommand = async (options = {}) => {
   const argv = options.argv ?? process.argv.slice(2);
-  useCliArgv(options.json && !argv.includes('--json') ? [...argv, '--json'] : argv);
+  useCliArgv(options.json && !wantsJsonOutput(argv) ? [...argv, '--json'] : argv);
   configureDocs(options);
-  await main();
+  return main();
 };
 
 export const runDocsCli = async (argv = process.argv.slice(2)) => {
   useCliArgv(argv);
   parseArgs(argv);
-  await main();
+  return main();
 };
 
 const isCliEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

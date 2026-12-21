@@ -3,23 +3,24 @@
     "docs": {
       "commandDescription": "Uilo 文档生成与 i18n 补齐",
       "command": {
-        "readme": "生成页面与 README",
+        "build": "构建站点文档",
+        "readme": "生成当前包的 README",
         "check": "校验配置、内容与生成物",
         "translate": "增量翻译缺失文案"
       },
       "option": {
-        "root": "仓库根目录",
-        "docs": "文档输出目录",
+        "root": "仓库或当前包根目录",
+        "docs": "站点或文档根目录",
         "lang": "CLI 消息语言",
         "json": "结构化输出",
         "component": "只处理指定组件",
-        "standalone": "单包模式",
-        "meta": "元数据文件路径",
+        "standalone": "只校验根目录当前包（单包模式）",
+        "meta": "组件元数据文件路径（覆盖默认查找）",
         "only": "只处理指定条目（逗号分隔）",
         "template": "README EJS 模板",
         "pageTemplate": "页面 EJS 模板",
-        "dryRun": "只检查不写盘",
-        "readmes": "只校验 README",
+        "dryRun": "只检查不写盘（构建 / README 预览）",
+        "readmes": "同时校验已生成的 README",
         "withReadmes": "同时为聚合站点各条目生成 README"
       },
       "checkPassed": "校验通过：{count} 个文档条目",

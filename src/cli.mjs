@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { Command } from 'commander';
 
+import { normalizeCliArgv, wantsJsonOutput } from './cli-args.mjs';
 import { runDocsCommand } from './generate.mjs';
 import { createDocsCli } from './i18n.mjs';
 import { runTranslate } from './translate.mjs';
@@ -17,14 +18,10 @@ const program = new Command();
 program
   .name('uilo-docs')
   .description(t('cli.docs.commandDescription'))
+  .usage('[command] [options]')
   .version(pkg.version)
-  .option('-r, --root <dir>', t('cli.docs.option.root'))
-  .option('-d, --docs <dir>', t('cli.docs.option.docs'))
-  .option('-l, --lang <locale>', t('cli.docs.option.lang'), 'en-US')
-  .option('-j, --json', t('cli.docs.option.json'))
-  .option('-w, --with-readmes', t('cli.docs.option.withReadmes'));
+  .allowExcessArguments(false);
 
-const mergeOptions = (options) => ({ ...program.opts(), ...options });
 const execute =
   (handler) =>
   async (...args) => {
@@ -32,7 +29,7 @@ const execute =
       await handler(...args);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (argv.includes('--json')) {
+      if (wantsJsonOutput(argv)) {
         console.error(
           JSON.stringify({ level: 'error', code: 'cli.docs.error', message, data: {} }),
         );
@@ -44,19 +41,45 @@ const execute =
   };
 
 program
-  .command('readme')
-  .alias('r')
-  .description(t('cli.docs.command.readme'))
-  .option('-c, --component <name>', t('cli.docs.option.component'))
-  .option('-s, --standalone', t('cli.docs.option.standalone'))
-  .option('-m, --meta <file>', t('cli.docs.option.meta'))
+  .command('build')
+  .alias('b')
+  .description(t('cli.docs.command.build'))
+  .option('-r, --root <dir>', t('cli.docs.option.root'))
+  .option('-d, --docs <dir>', t('cli.docs.option.docs'))
+  .option('-l, --lang <locale>', t('cli.docs.option.lang'), 'en-US')
+  .option('-j, --json', t('cli.docs.option.json'))
+  .option('-R, --readmes', t('cli.docs.option.withReadmes'))
   .option('-o, --only <list>', t('cli.docs.option.only'))
   .option('-t, --template <file>', t('cli.docs.option.template'))
   .option('-p, --page-template <file>', t('cli.docs.option.pageTemplate'))
   .option('-n, --dry-run', t('cli.docs.option.dryRun'))
+  .allowExcessArguments(false)
   .action(
     execute(async (options) => {
-      await runDocsCommand({ ...mergeOptions(options), command: 'readme' });
+      await runDocsCommand({
+        ...options,
+        command: 'build',
+        withReadmes: Boolean(options.readmes),
+      });
+    }),
+  );
+
+program
+  .command('readme')
+  .alias('r')
+  .description(t('cli.docs.command.readme'))
+  .option('-r, --root <dir>', t('cli.docs.option.root'))
+  .option('-l, --lang <locale>', t('cli.docs.option.lang'), 'en-US')
+  .option('-j, --json', t('cli.docs.option.json'))
+  .option('-c, --component <name>', t('cli.docs.option.component'))
+  .option('-m, --meta <file>', t('cli.docs.option.meta'))
+  .option('-o, --only <list>', t('cli.docs.option.only'))
+  .option('-t, --template <file>', t('cli.docs.option.template'))
+  .option('-n, --dry-run', t('cli.docs.option.dryRun'))
+  .allowExcessArguments(false)
+  .action(
+    execute(async (options) => {
+      await runDocsCommand({ ...options, command: 'readme', standalone: true });
     }),
   );
 
@@ -64,14 +87,24 @@ program
   .command('check')
   .alias('c')
   .description(t('cli.docs.command.check'))
+  .option('-r, --root <dir>', t('cli.docs.option.root'))
+  .option('-d, --docs <dir>', t('cli.docs.option.docs'))
+  .option('-l, --lang <locale>', t('cli.docs.option.lang'), 'en-US')
+  .option('-j, --json', t('cli.docs.option.json'))
   .option('-R, --readmes', t('cli.docs.option.readmes'))
+  .option('-s, --standalone', t('cli.docs.option.standalone'))
+  .option('-c, --component <name>', t('cli.docs.option.component'))
+  .option('-m, --meta <file>', t('cli.docs.option.meta'))
   .option('-o, --only <list>', t('cli.docs.option.only'))
+  .option('-t, --template <file>', t('cli.docs.option.template'))
+  .option('-p, --page-template <file>', t('cli.docs.option.pageTemplate'))
+  .allowExcessArguments(false)
   .action(
     execute(async (options) => {
       await runDocsCommand({
-        ...mergeOptions(options),
+        ...options,
         command: 'check',
-        checkReadmes: options.readmes,
+        checkReadmes: Boolean(options.readmes),
       });
     }),
   );
@@ -80,24 +113,16 @@ program
   .command('translate')
   .alias('t')
   .description(t('cli.docs.command.translate'))
+  .option('-r, --root <dir>', t('cli.docs.option.root'))
+  .option('-d, --docs <dir>', t('cli.docs.option.docs'))
+  .option('-l, --lang <locale>', t('cli.docs.option.lang'), 'en-US')
+  .option('-j, --json', t('cli.docs.option.json'))
   .option('-o, --only <list>', t('cli.docs.option.only'))
+  .allowExcessArguments(false)
   .action(
     execute(async (options) => {
-      await runTranslate(mergeOptions(options));
+      await runTranslate(options);
     }),
   );
 
-program.option('-s, --standalone', t('cli.docs.option.standalone'));
-program.option('-c, --component <name>', t('cli.docs.option.component'));
-program.option('-o, --only <list>', t('cli.docs.option.only'));
-program.option('-t, --template <file>', t('cli.docs.option.template'));
-program.option('-p, --page-template <file>', t('cli.docs.option.pageTemplate'));
-program.option('-n, --dry-run', t('cli.docs.option.dryRun'));
-
-program.action(
-  execute(async (options) => {
-    await runDocsCommand({ ...mergeOptions(options), command: '' });
-  }),
-);
-
-await program.parseAsync();
+await program.parseAsync(['node', 'uilo-docs', ...normalizeCliArgv(argv)]);

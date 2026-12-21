@@ -1,11 +1,10 @@
 import { configureDocs, runDocs } from './generate.mjs';
 
-export { configureDocs, parseArgs, runDocs, runDocsCli, runDocsCommand } from './generate.mjs';
-export { createPluginContext, definePlugin, runPlugins, writePluginOutputs } from './plugins.mjs';
+export { definePlugin } from './plugins.mjs';
 
 const runWith = async (options, command) => {
   configureDocs({ ...options, command });
-  await runDocs();
+  return runDocs();
 };
 
 export const buildSite = (options = {}) => runWith(options, '');

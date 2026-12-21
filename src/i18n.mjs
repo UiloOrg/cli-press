@@ -9,6 +9,8 @@ import {
 } from '@uilo/cli-i18n';
 import { loadUiloConfig } from '@uilo/config/docs';
 
+import { normalizeI18nArgv, wantsJsonOutput } from './cli-args.mjs';
+
 const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const readConfig = () => {
@@ -26,7 +28,7 @@ const messages = loadCliMessages([join(packageRoot, cliConfig.dir)], cliConfig.l
 export const createDocsI18n = (argv = process.argv.slice(2)) =>
   createCliI18n({
     messages,
-    argv,
+    argv: normalizeI18nArgv(argv),
     available: cliConfig.locales,
     defaultLocale: cliConfig.defaultLocale,
     sourceLocale: cliConfig.sourceLocale,
@@ -36,6 +38,6 @@ export const createDocsCli = (argv = process.argv.slice(2)) => {
   const i18n = createDocsI18n(argv);
   return {
     i18n,
-    reporter: createCliReporter({ i18n, json: argv.includes('--json') }),
+    reporter: createCliReporter({ i18n, json: wantsJsonOutput(argv) }),
   };
 };

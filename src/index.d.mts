@@ -1,32 +1,201 @@
+import type {
+  DocKind,
+  DocSiteId,
+  DocsPackageConfig,
+  DocsSiteConfig,
+  LocalizedText,
+} from '@uilo/config/docs';
+
 /**
  * 文档构建选项。
  * @en Options for building docs.
  */
 export interface DocsBuildOptions {
-  /** 仓库根目录。 @en Repository root. */
+  /** 仓库或当前包根目录，默认当前工作目录。 @en Repository or package root, defaults to the current working directory. */
   root?: string;
-  /** 文档目录。 @en Docs directory. */
+  /** 站点输出根目录，覆盖 `docs.site.output.root`。 @en Site output root overriding `docs.site.output.root`. */
   docs?: string;
-  /** 单包模式。 @en Standalone package mode. */
+  /** 只处理根目录当前包（忽略聚合站点条目），常用于单包 README 与校验。 @en Only process the package at root, ignoring aggregated site entries. */
   standalone?: boolean;
-  /** 只处理指定组件。 @en Only process the given component. */
+  /** 限定单个组件；校验时只校验该组件，构建时只生成它的 README。 @en Limit to one component: validate only it, or build only its README. */
   component?: string;
-  /** 元数据文件路径。 @en Metadata file path. */
+  /** 组件元数据文件路径，仅在 `standalone` 或 `component` 模式下生效。 @en Metadata file path, only valid with `standalone` or `component`. */
   meta?: string;
-  /** 只处理指定条目。 @en Only process specific entries. */
+  /** 只处理指定条目（逗号分隔）。站点构建只重写选中条目的页面与 README。 @en Comma-separated entry filter; site builds only rewrite selected entry pages and READMEs. */
   only?: string;
-  /** README EJS 模板路径。 @en README EJS template path. */
+  /** README EJS 模板路径，覆盖配置中的模板。 @en README EJS template path overriding configured templates. */
   template?: string;
-  /** 页面 EJS 模板路径。 @en Page EJS template path. */
+  /** 非组件页面 EJS 模板路径，覆盖配置中的模板。 @en Non-component page EJS template path overriding configured templates. */
   pageTemplate?: string;
-  /** 只校验 README。 @en Only validate README files. */
+  /** 校验时同时检查已生成的 README。 @en Also validate generated README files during checks. */
   checkReadmes?: boolean;
-  /** 同时为聚合站点各条目生成 README。 @en Also generate READMEs for aggregated entries. */
+  /** 站点构建时同时为聚合条目生成 README。 @en Also generate READMEs for aggregated entries during site builds. */
   withReadmes?: boolean;
-  /** 结构化日志输出。 @en Structured log output. */
-  json?: boolean;
-  /** 只检查不写盘。 @en Check without writing files. */
+  /** 按校验流程执行且不写入任何文件。 @en Run the validation flow without writing any files. */
   dryRun?: boolean;
+}
+
+/**
+ * 构建或校验结果。
+ * @en Result of a build or validation run.
+ */
+export interface DocsBuildResult {
+  /** 本次执行模式。 @en Executed mode. */
+  command: 'site' | 'readme' | 'check';
+  /** 处理的条目数量。 @en Number of processed entries. */
+  entries: number;
+  /** 解析后的输出根目录：站点构建/校验为站点输出根，单包 README 为包根目录。 @en Resolved output root: the site output root for site builds/checks, or the package root for package README runs. */
+  outputDir: string;
+  /** 站点标识（单包未配置时为 `undefined`）。 @en Site identifier when configured. */
+  siteId?: DocSiteId;
+  /** 本次写入的 README 绝对路径。 @en Absolute paths of README files written by this run. */
+  readmes: string[];
+}
+
+/**
+ * 插件可读取的组件元数据摘要。
+ * @en Component metadata summary exposed to plugins.
+ */
+export interface DocsPluginMeta {
+  /** 组件名称。 @en Component name. */
+  name?: string;
+  /** 本地化标题。 @en Localized title. */
+  title?: LocalizedText;
+  /** 其他元数据字段。 @en Additional metadata fields. */
+  [key: string]: unknown;
+}
+
+/**
+ * 插件可读取的 props 摘要。
+ * @en Prop summary exposed to plugins.
+ */
+export interface DocsPluginProp {
+  /** prop 名称。 @en Prop name. */
+  name: string;
+  /** 类型文本。 @en Type text. */
+  type?: string;
+  /** 默认值文本。 @en Default value text. */
+  default?: string;
+  /** 说明文本。 @en Description text. */
+  description?: string;
+  /** 其他 prop 字段。 @en Additional prop fields. */
+  [key: string]: unknown;
+}
+
+/**
+ * 插件可读取的条目摘要。
+ * @en Entry summary exposed to plugins.
+ */
+export interface DocsPluginEntry {
+  /** 包目录绝对路径。 @en Absolute package directory. */
+  dir: string;
+  /** URL slug。 @en URL slug. */
+  slug: string;
+  /** 展示名称。 @en Display name. */
+  name: string;
+  /** 文档类型。 @en Documentation kind. */
+  kind: DocKind;
+  /** 原始包名。 @en Original package name. */
+  packageName?: string;
+  /** 站点分组 key。 @en Site group key. */
+  group?: string;
+  /** 本地化标题。 @en Localized title. */
+  title?: LocalizedText;
+  /** 组件元数据（组件条目）。 @en Component metadata for component entries. */
+  meta?: DocsPluginMeta;
+  /** 解析出的 props（组件条目）。 @en Parsed props for component entries. */
+  props?: DocsPluginProp[];
+  /** 其他解析字段。 @en Other parsed fields. */
+  [key: string]: unknown;
+}
+
+/**
+ * 插件生成的页面或文件。
+ * @en Page or file emitted by a plugin.
+ */
+export interface DocsPluginPage {
+  /** 相对 `docs.site.output.pages` 的输出路径。 @en Output path relative to `docs.site.output.pages`. */
+  file: string;
+  /** UTF-8 文件内容。 @en UTF-8 file content. */
+  content: string;
+}
+
+/**
+ * 侧边栏条目。
+ * @en Sidebar item.
+ */
+export interface DocsSidebarItem {
+  /** 显示文本。 @en Display text. */
+  text: string;
+  /** 链接地址。 @en Link URL. */
+  link: string;
+}
+
+/**
+ * 侧边栏分组。
+ * @en Sidebar group.
+ */
+export interface DocsSidebarGroup {
+  /** 分组标题。 @en Group label. */
+  text: string;
+  /** 分组内条目。 @en Items in the group. */
+  items: DocsSidebarItem[];
+}
+
+/**
+ * 顶部导航条目。
+ * @en Navigation bar item.
+ */
+export interface DocsNavItem {
+  /** 显示文本。 @en Display text. */
+  text: string;
+  /** 链接地址。 @en Link URL. */
+  link: string;
+  /** 其他导航字段。 @en Additional navigation fields. */
+  [key: string]: unknown;
+}
+
+/**
+ * 插件上下文，由生成器在对应钩子中传入。
+ * @en Plugin context passed to plugin hooks by the generator.
+ */
+export interface DocsPluginContext {
+  /** 仓库根目录。 @en Repository root. */
+  root: string;
+  /** 插件输出根目录。 @en Plugin output root. */
+  docsDir: string;
+  /** 站点标识。 @en Site identifier. */
+  siteId?: DocSiteId;
+  /** 生成语言列表。 @en Generated locales. */
+  locales: string[];
+  /** 当前站点条目或 `--only` 过滤后的校验条目。 @en Collected site entries or filtered entries for validation. */
+  entries: DocsPluginEntry[];
+  /** `--only` 过滤集合；未启用时为 `null`。 @en `--only` filter set, or `null` when disabled. */
+  only: Set<string> | null;
+  /** 站点配置。 @en Site configuration. */
+  siteConfig?: DocsSiteConfig;
+  /** 当前包配置。 @en Current package configuration. */
+  packageConfig?: DocsPackageConfig;
+  /** 待写出的页面；`--dry-run` / `check` 不写盘。 @en Pages queued for writing; not written in check/dry-run. */
+  pages: DocsPluginPage[];
+  /** 待写出的非页面文件。 @en Non-page files queued for writing. */
+  files: DocsPluginPage[];
+  /** 按语言收集的侧边栏分组。 @en Sidebar groups keyed by locale. */
+  sidebar: Record<string, DocsSidebarGroup[]>;
+  /** 按语言收集的插件导航条目，写入 `docs.site.output.nav`。 @en Navigation items keyed by locale, written to `docs.site.output.nav`. */
+  nav: Record<string, DocsNavItem[]>;
+  /** 校验诊断；非空会导致 `checkDocs` / `validate` 失败。 @en Validation diagnostics causing check/validate failure when non-empty. */
+  diagnostics: string[];
+  /** 生成站内绝对文档地址。 @en Build an absolute documentation URL for a site path. */
+  siteUrl: (path: string, locale?: string) => string;
+  /** 追加页面，核心统一写盘。 @en Queue a page for the core writer. */
+  writePage: (file: string, content: string) => void;
+  /** 追加非页面文件，核心统一写盘。 @en Queue a non-page file for the core writer. */
+  emitFile: (file: string, content: string) => void;
+  /** 向指定语言追加侧边栏分组。 @en Append a sidebar group for a locale. */
+  addSidebar: (locale: string, group: DocsSidebarGroup) => void;
+  /** 向指定语言追加导航条目。 @en Append a navigation item for a locale. */
+  addNav: (locale: string, item: DocsNavItem) => void;
 }
 
 /**
@@ -34,109 +203,50 @@ export interface DocsBuildOptions {
  * @en Plugin for the docs generator.
  */
 export interface DocsPlugin {
-  /** 插件名称。 @en Plugin name. */
+  /** 插件名称，用于排序与诊断。 @en Plugin name used for ordering and diagnostics. */
   name: string;
-  /** 执行顺序。 @en Execution order. */
+  /** 执行顺序，数值越小越先执行，默认 100。 @en Execution order; lower runs first, defaults to 100. */
   order?: number;
-  /** 收集前钩子。 @en Hook before collecting entries. */
-  beforeCollect?(ctx: unknown): Promise<void> | void;
-  /** 收集后钩子。 @en Hook after collecting entries. */
-  afterCollect?(ctx: unknown): Promise<void> | void;
-  /** 渲染钩子。 @en Hook during rendering. */
-  render?(ctx: unknown): Promise<void> | void;
-  /** 渲染后钩子。 @en Hook after rendering. */
-  afterRender?(ctx: unknown): Promise<void> | void;
-  /** 校验钩子。 @en Hook during validation. */
-  validate?(ctx: unknown): Promise<void> | void;
+  /** 收集条目前的钩子。 @en Hook before collecting entries. */
+  beforeCollect?(ctx: DocsPluginContext): Promise<void> | void;
+  /** 收集条目后的钩子。 @en Hook after collecting entries. */
+  afterCollect?(ctx: DocsPluginContext): Promise<void> | void;
+  /** 渲染钩子，可调用 `writePage` / `emitFile` / `addSidebar` / `addNav`。 @en Render hook for queuing pages, files, sidebar and nav items. */
+  render?(ctx: DocsPluginContext): Promise<void> | void;
+  /** 渲染与写盘后的钩子。 @en Hook after rendering and writing outputs. */
+  afterRender?(ctx: DocsPluginContext): Promise<void> | void;
+  /** 校验钩子，向 `ctx.diagnostics` 追加错误消息。 @en Validation hook appending errors to `ctx.diagnostics`. */
+  validate?(ctx: DocsPluginContext): Promise<void> | void;
 }
 
 /**
- * 定义文档插件。
- * @en Define a docs plugin.
- * @param plugin 插件配置。 @paramEn plugin Plugin options.
+ * 定义文档插件并保留类型推断。
+ * @en Define a docs plugin while preserving type inference.
+ * @param plugin 插件配置。 @paramEn plugin Plugin definition.
+ * @returns 原样返回插件对象。 @returnsEn The plugin object unchanged.
  */
 export declare const definePlugin: <T extends DocsPlugin>(plugin: T) => T;
 
 /**
- * 按配置构建站点文档。
- * @en Build site docs from config.
+ * 按 `docs.site` 配置生成聚合文档站。
+ * @en Build the aggregated documentation site from `docs.site`.
  * @param options 构建选项。 @paramEn options Build options.
+ * @returns 构建结果。 @returnsEn Build result.
  */
-export declare const buildSite: (options?: DocsBuildOptions) => Promise<void>;
+export declare const buildSite: (options?: DocsBuildOptions) => Promise<DocsBuildResult>;
 
 /**
- * 生成当前包的 README。
- * @en Generate README files for the current package.
+ * 生成当前根目录包的 README（单包模式，不生成站点页面）。
+ * @en Generate README files for the package at root in standalone mode; site pages are not generated.
  * @param options 构建选项。 @paramEn options Build options.
+ * @returns 构建结果。 @returnsEn Build result.
  */
-export declare const buildReadme: (options?: DocsBuildOptions) => Promise<void>;
+export declare const buildReadme: (options?: DocsBuildOptions) => Promise<DocsBuildResult>;
 
 /**
- * 校验文档配置与生成物。
- * @en Validate docs config and generated output.
- * @param options 构建选项。 @paramEn options Build options.
+ * 校验配置、条目、翻译缺失、模板与生成物，不写盘。
+ * @en Validate config, entries, missing translations, templates and generated files without writing.
+ * @param options 校验选项。 @paramEn options Validation options.
+ * @returns 校验结果。 @returnsEn Validation result.
  */
-export declare const checkDocs: (options?: DocsBuildOptions) => Promise<void>;
-
-/**
- * 按当前配置执行文档生成。
- * @en Run docs generation with the current config.
- */
-export declare const runDocs: () => Promise<void>;
-
-/**
- * 解析并执行命令行参数。
- * @en Parse and run CLI arguments.
- * @param argv 命令行参数。 @paramEn argv CLI arguments.
- */
-export declare const runDocsCli: (argv?: string[]) => Promise<void>;
-
-/**
- * 执行文档命令。
- * @en Run a docs command.
- * @param options 选项与命令。 @paramEn options Options and command.
- */
-export declare const runDocsCommand: (
-  options?: DocsBuildOptions & { command?: string; checkReadmes?: boolean },
-) => Promise<void>;
-
-/**
- * 设置生成器配置。
- * @en Configure the docs generator.
- * @param options 构建选项。 @paramEn options Build options.
- */
-export declare const configureDocs: (options?: DocsBuildOptions) => void;
-
-/**
- * 解析命令行参数。
- * @en Parse CLI arguments.
- * @param argv 命令行参数。 @paramEn argv CLI arguments.
- */
-export declare const parseArgs: (argv: string[]) => void;
-
-/**
- * 创建插件上下文。
- * @en Create a plugin context.
- * @param options 上下文选项。 @paramEn options Context options.
- */
-export declare const createPluginContext: (options: Record<string, unknown>) => unknown;
-
-/**
- * 执行插件钩子。
- * @en Run plugin hooks.
- * @param plugins 插件列表。 @paramEn plugins Plugin list.
- * @param hook 钩子名称。 @paramEn hook Hook name.
- * @param ctx 插件上下文。 @paramEn ctx Plugin context.
- */
-export declare const runPlugins: (
-  plugins: DocsPlugin[],
-  hook: keyof DocsPlugin,
-  ctx: unknown,
-) => Promise<void>;
-
-/**
- * 写入插件输出。
- * @en Write plugin outputs.
- * @param ctx 插件上下文。 @paramEn ctx Plugin context.
- */
-export declare const writePluginOutputs: (ctx: unknown) => Promise<void>;
+export declare const checkDocs: (options?: DocsBuildOptions) => Promise<DocsBuildResult>;

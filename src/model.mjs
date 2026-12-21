@@ -390,6 +390,7 @@ export const resolveSitePaths = ({ root, siteConfig, docsExplicit, explicitDocsD
     root: baseRoot,
     pages: expand(output.pages ?? '.'),
     sidebar: expand(output.sidebar ?? '.vitepress/sidebar.json'),
+    nav: expand(output.nav ?? '.vitepress/nav.json'),
     manifest: expand(output.manifest ?? '.uilo-docs/manifest.json'),
     missing: expand(output.missing ?? 'i18n-missing.json'),
   };

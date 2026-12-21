@@ -3,23 +3,24 @@
     "docs": {
       "commandDescription": "Uilo documentation generator and i18n filling",
       "command": {
-        "readme": "Generate pages and README files",
+        "build": "Build site documentation",
+        "readme": "Generate README for the current package",
         "check": "Validate configuration, content and generated output",
         "translate": "Translate only missing entries"
       },
       "option": {
-        "root": "Repository root",
-        "docs": "Documentation output directory",
+        "root": "Repository or package root",
+        "docs": "Site or documentation root",
         "lang": "CLI message language",
         "json": "Structured output",
-        "component": "Only process the given component",
-        "standalone": "Standalone package mode",
-        "meta": "Metadata file path",
+        "component": "Select one component",
+        "standalone": "Validate only the package at root (standalone mode)",
+        "meta": "Component metadata path (overrides discovery)",
         "only": "Only process the given entries (comma separated)",
         "template": "README EJS template",
         "pageTemplate": "Page EJS template",
-        "dryRun": "Check only, do not write files",
-        "readmes": "Validate README files only",
+        "dryRun": "Check only, do not write files (build / README preview)",
+        "readmes": "Also validate generated README files",
         "withReadmes": "Also generate README for each aggregated entry"
       },
       "checkPassed": "Documentation check passed ({count} entries)",

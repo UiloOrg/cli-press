@@ -27,6 +27,7 @@ export default defineUiloConfig({
       kind: 'cli',
       name: '@uilo/cli-docs',
       slug: 'cli-docs',
+      readmeApi: 'collapsible',
       siteId: 'cli',
       sitePath: 'cli/cli-docs',
       category: { 'zh-CN': '文档工具链', 'en-US': 'Docs Toolchain' },

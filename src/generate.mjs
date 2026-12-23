@@ -5,7 +5,12 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promise
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadUiloConfig, siteUrl as buildSiteUrl, validateUiloConfig } from '@uilo/config/docs';
+import {
+  docsSites,
+  loadUiloConfig,
+  siteUrl as buildSiteUrl,
+  validateUiloConfig,
+} from '@uilo/config/docs';
 import ejs from 'ejs';
 import ts from 'typescript';
 
@@ -78,6 +83,8 @@ function defaultOutputPaths(base) {
     nav: join(base, '.vitepress', 'nav.json'),
     manifest: join(base, '.uilo-docs', 'manifest.json'),
     missing: join(base, 'i18n-missing.json'),
+    llms: join(base, 'public', 'llms.txt'),
+    llmsFull: join(base, 'public', 'llms-full.txt'),
   };
 }
 
@@ -997,7 +1004,7 @@ const loadComponent = async (
     sourceFiles: paths.sourceFiles,
     entryPath: paths.entryPath,
     packageName,
-    repo: `https://github.com/UiloOrg/${String(pkg.name).replace(/^@[^/]+\//, '')}`,
+    ...repositoryFields(resolveRepository(paths.inputRoot, pkg, config)),
     siteId: entryConfig?.siteId ?? packageConfig?.siteId,
     meta: normalizedMeta,
     categoryLabel: entryConfig?.category,
@@ -1015,6 +1022,7 @@ const loadComponent = async (
     slug,
     sitePath: entryConfig?.sitePath ?? defaultSitePath('component', slug),
     readmeBanner: entryConfig?.readmeBanner ?? pkg.uilo?.readmeBanner,
+    readmeApi: entryConfig?.readmeApi ?? pkg.uilo?.readmeApi,
   };
 };
 
@@ -1423,7 +1431,7 @@ const readmeLanguageSwitch = (locale, repo, readmePaths = {}, dir = root) => {
   const alternateFile = alternatePath
     ? relative(dir, alternatePath).split(sep).join('/')
     : entry.alternateFile;
-  const alternate = `[${entry.alternate}](${repo}/blob/main/${alternateFile})`;
+  const alternate = `[${entry.alternate}](${repo}/${alternateFile})`;
   return locale === SOURCE_LOCALE
     ? `${alternate} | ${entry.current}`
     : `${entry.current} | ${alternate}`;
@@ -1439,6 +1447,13 @@ const resolveTemplateFile = (dir, file) => {
 };
 
 const renderTemplateFile = (file, data) => ejs.renderFile(file, data, { async: true });
+
+const foldReadmeApi = (markdown, mode, locale) => {
+  const body = markdown.trim();
+  if (mode !== 'collapsible' || !body) return markdown;
+  const summary = locale === 'zh-CN' ? 'API 参考（展开查看）' : 'API reference (expand)';
+  return `<details>\n<summary>${summary}</summary>\n\n${body}\n\n</details>`;
+};
 
 const rewriteReadmeLinks = (markdown, entry, locale) => {
   if (!entry.siteId) return markdown;
@@ -1460,8 +1475,12 @@ const rewriteReadmeLinks = (markdown, entry, locale) => {
 
 const renderReadme = async (component, locale) => {
   const t = (key) => text(locale, key);
-  const { meta, packageName, repo } = component;
-  const repoLabel = repo.replace('https://github.com/', '');
+  const {
+    meta,
+    packageName,
+    repo,
+    repoLabel = repo.replace('https://github.com/', ''),
+  } = component;
   const info = localized(meta, locale, component.translations);
   const usage = readmeUsage(component);
   const exampleBody = readmeExamples(component, locale);
@@ -1470,7 +1489,12 @@ const renderReadme = async (component, locale) => {
   const since = meta.since ?? '0.1.0';
   const title = `# ${meta.name} ${info.title}`;
   const banner = readmeBanner(component.readmeBanner, meta.name);
-  const languageSwitch = readmeLanguageSwitch(locale, repo, component.readmePaths, component.dir);
+  const languageSwitch = readmeLanguageSwitch(
+    locale,
+    component.repoBlobBase ?? repo,
+    component.readmePaths,
+    component.dir,
+  );
   const template = templateOption || component.templateReadmePath;
   if (template) {
     return rewriteReadmeLinks(
@@ -1499,8 +1523,6 @@ const renderReadme = async (component, locale) => {
 
 ${languageSwitch}
 
-> ${t('generated')}
-
 ${info.description}
 
 ${fieldLine(locale, t('category'), category)}
@@ -1522,7 +1544,7 @@ ${usage}
 
 ${exampleBody}${component.content?.[locale] ? `\n\n${component.content[locale]}\n` : ''}
 
-${apiMarkdown(component, locale)}
+${foldReadmeApi(apiMarkdown(component, locale), component.readmeApi, locale)}
 `;
   return rewriteReadmeLinks(output, component, locale);
 };
@@ -2093,7 +2115,7 @@ const writeMissing = async (components, extras = []) => {
   await mkdir(dirname(missingPath), { recursive: true });
   await writeFile(
     missingPath,
-    `${JSON.stringify({ locale: 'en-US', generatedAt: new Date().toISOString(), components: missing }, null, 2)}\n`,
+    `${JSON.stringify({ locale: 'en-US', components: missing }, null, 2)}\n`,
   );
 };
 
@@ -2121,6 +2143,7 @@ const loadExtraEntry = async (dir, { group, member, kind = 'library', config } =
     kind,
     group,
     packageName: pkg.name,
+    ...repositoryFields(resolveRepository(paths.inputRoot, pkg, config)),
     hasBin: Boolean(pkg.bin),
     groupLabel: config?.category,
     member: member ?? basename(dir),
@@ -2157,6 +2180,7 @@ const loadExtraEntry = async (dir, { group, member, kind = 'library', config } =
       localePaths: paths.cliLocales,
     }),
     readmeBanner: config?.readmeBanner ?? pkg.uilo?.readmeBanner,
+    readmeApi: config?.readmeApi ?? pkg.uilo?.readmeApi,
   };
 };
 
@@ -2684,7 +2708,73 @@ const loadExtraApi = async (paths, config, packageJson) => {
 const extraGroupLabel = (extra, locale) =>
   configText(extra?.groupLabel, locale) || categoryLabel(extra?.group, locale);
 
-const extraRepo = (name) => `https://github.com/UiloOrg/${name.replace(/^@[^/]+\//, '')}`;
+const normalizeRepository = (value) => {
+  const raw = typeof value === 'string' ? value : value?.url;
+  const directory =
+    typeof value === 'object' && value?.directory
+      ? String(value.directory).replace(/^\/+|\/+$/g, '')
+      : '';
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  let url = raw.trim();
+  if (url.startsWith('git+')) url = url.slice(4);
+  if (url.startsWith('git@github.com:')) {
+    url = `https://github.com/${url.slice('git@github.com:'.length)}`;
+  } else if (url.startsWith('ssh://git@github.com/')) {
+    url = `https://github.com/${url.slice('ssh://git@github.com/'.length)}`;
+  } else if (url.startsWith('github:')) {
+    url = `https://github.com/${url.slice('github:'.length)}`;
+  }
+  url = url.replace(/\.git$/, '').replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(url)) return null;
+  return { url, directory };
+};
+
+const gitRepository = (dir) => {
+  try {
+    const raw = execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const parsed = normalizeRepository(raw);
+    if (!parsed) return null;
+    if (parsed.directory) return parsed;
+    try {
+      const top = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+      const rel = relative(top, dir).split(sep).join('/');
+      if (rel && !rel.startsWith('..')) return { ...parsed, directory: rel };
+    } catch {
+      // ignore git top-level failures
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const resolveRepository = (dir, pkg, config) => {
+  if (config?.repository !== undefined) {
+    const parsed = normalizeRepository(config.repository);
+    if (!parsed) throw new Error(`[docs] docs.package.repository 无效：${config.repository}`);
+    return parsed;
+  }
+  const fromPackage = normalizeRepository(pkg?.repository);
+  if (fromPackage) return fromPackage;
+  const fromGit = gitRepository(dir);
+  if (fromGit) return fromGit;
+  throw new Error(
+    `[docs] 无法确定真实仓库链接（请提供 package.json repository 或 docs.package.repository）：${dir}`,
+  );
+};
+
+const repositoryFields = (repo) => ({
+  repo: repo.directory ? `${repo.url}/tree/main/${repo.directory}` : repo.url,
+  repoLabel:
+    repo.url.replace('https://github.com/', '') + (repo.directory ? `/${repo.directory}` : ''),
+  repoBlobBase: `${repo.url}/blob/main${repo.directory ? `/${repo.directory}` : ''}`,
+});
 
 const isProse = (block) => {
   const value = block.trim();
@@ -3134,13 +3224,17 @@ const renderExtraPage = async (extra, locale, outputDir) => {
       api: blocks.join('\n\n'),
       commands: commandsMarkdown,
       install,
-      metaLine: `<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.packageName ?? extra.name)}">${t('source')}</DocLink></p>`,
+      metaLine: `<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>`,
       script,
-      repo: extraRepo(extra.packageName ?? extra.name),
+      repo: extra.repo,
       text: TEXT[locale],
     });
   }
 
+  const cli = entryIsCli(extra);
+  const pageContent = cli
+    ? `${body}${exampleView.markdown ? `\n\n${exampleView.markdown}` : ''}${commandsMarkdown ? `\n\n${commandsMarkdown}` : ''}`
+    : `${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${exampleView.markdown ? `${exampleView.markdown}\n\n` : ''}${body}`;
   return `---
 title: ${JSON.stringify(heading)}
 ---
@@ -3149,11 +3243,11 @@ title: ${JSON.stringify(heading)}
 
 ${description}${whenToUse ? `\n\n**${t('whenToUse')}${labelSuffix(locale)}${whenToUse}` : ''}
 
-<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extraRepo(extra.packageName ?? extra.name)}">${t('source')}</DocLink></p>
+<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>
 
 ${install}
 
-${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${exampleView.markdown ? `${exampleView.markdown}\n\n` : ''}${body}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
+${pageContent}${blocks.length ? `\n\n${blocks.join('\n\n')}` : ''}${script}
 `;
 };
 
@@ -3161,8 +3255,8 @@ const renderExtraReadme = async (extra, locale) => {
   const t = (key) => text(locale, key);
   const title = configText(extra.title, locale) || extra.name;
   const heading = title === extra.name ? title : `${title} ${extra.name}`;
-  const repo = extraRepo(extra.packageName ?? extra.name);
-  const repoLabel = repo.replace('https://github.com/', '');
+  const repo = extra.repo;
+  const repoLabel = extra.repoLabel ?? repo.replace('https://github.com/', '');
   const docsUrl = readmeDocsUrl(locale, extra.slug, extra);
   const since = extra.since ?? extra.version ?? '0.1.0';
   const { description: contentDescription, body } = await readExtraContent(extra, locale);
@@ -3172,8 +3266,16 @@ const renderExtraReadme = async (extra, locale) => {
   const commandsMarkdown = commandMarkdown(extra, locale);
   const install = extra.kind === 'guide' ? '' : installBlock(locale, extra.name);
   const banner = readmeBanner(extra.readmeBanner, extra.name);
-  const languageSwitch = readmeLanguageSwitch(locale, repo, extra.readmePaths, extra.dir);
+  const languageSwitch = readmeLanguageSwitch(
+    locale,
+    extra.repoBlobBase ?? repo,
+    extra.readmePaths,
+    extra.dir,
+  );
   const template = templateOption || extra.templateReadmePath;
+  const readmeContent = entryIsCli(extra)
+    ? `${body}${examples ? `\n\n${examples}` : ''}${commandsMarkdown ? `\n\n${commandsMarkdown}` : ''}`
+    : `${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${examples ? `${examples}\n\n` : ''}${body}`;
   const output = template
     ? await renderTemplateFile(resolveTemplateFile(extra.dir, template), {
         entry: extra,
@@ -3195,8 +3297,6 @@ const renderExtraReadme = async (extra, locale) => {
 
 ${languageSwitch}
 
-> ${t('generatedExtra')}
-
 ${description}${whenToUse ? `\n\n**${t('whenToUse')}**：${whenToUse}` : ''}
 
 ${fieldLine(locale, t('category'), extraGroupLabel(extra, locale))}
@@ -3206,9 +3306,9 @@ ${fieldLine(locale, t('docs'), `[${docsUrl.replace(/^https?:\/\//, '')}](${docsU
 
 ${install}
 
-${commandsMarkdown ? `${commandsMarkdown}\n\n` : ''}${examples ? `${examples}\n\n` : ''}${body}
+${readmeContent}
 
-${extraApiMarkdown(extra, locale)}
+${foldReadmeApi(extraApiMarkdown(extra, locale), extra.readmeApi, locale)}
 `;
   return rewriteReadmeLinks(output, extra, locale);
 };
@@ -3354,6 +3454,77 @@ const writeManifest = async (entries) => {
   await writeFile(outputPaths.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
 };
 
+const llmsSiteTitle = (locale) => {
+  const title = siteConfig?.title;
+  if (typeof title === 'string') return title;
+  const configured = title?.[locale] ?? title?.['zh-CN'] ?? title?.['en-US'];
+  if (configured) return configured;
+  const siteId = siteConfig?.siteId;
+  return docsSites[siteId]?.label?.[locale] ?? siteId ?? 'Docs';
+};
+
+const llmsEntryTitle = (entry, locale) => {
+  if (entry.kind === 'component') {
+    const info = localized(entry.meta, locale, entry.translations);
+    return `${entry.meta.name} ${info.title}`;
+  }
+  return `${configText(entry.title, locale) || entry.name}${entry.kind === 'cli' ? ' · CLI' : ''}`;
+};
+
+const llmsEntryDescription = (entry, locale) => {
+  if (entry.kind === 'component') {
+    const info = localized(entry.meta, locale, entry.translations);
+    return info.description ?? '';
+  }
+  return configText(entry.summary, locale) || configText(entry.description, locale) || '';
+};
+
+const llmsPageBody = (markdown) => {
+  const withoutFrontmatter = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  return withoutFrontmatter.replace(/\n?<script\b[^>]*>[\s\S]*?<\/script>\s*$/gm, '').trim();
+};
+
+const writeLlms = async (entries) => {
+  const sortedEntries = [...entries].sort(
+    (a, b) =>
+      String(a.sitePath ?? a.slug).localeCompare(String(b.sitePath ?? b.slug)) ||
+      String(a.slug).localeCompare(String(b.slug)),
+  );
+  const lines = [];
+  const siteTitle = llmsSiteTitle(DEFAULT_LOCALE);
+  const siteDescription =
+    typeof siteConfig?.description === 'string'
+      ? siteConfig.description
+      : configText(siteConfig?.description, DEFAULT_LOCALE) ||
+        configText(siteConfig?.description, SOURCE_LOCALE) ||
+        '';
+  lines.push(`# ${siteTitle}`, '');
+  if (siteDescription) lines.push(`> ${siteDescription}`, '');
+  for (const locale of LOCALES) {
+    lines.push(`## ${locale}`, '');
+    for (const entry of sortedEntries) {
+      const title = llmsEntryTitle(entry, locale);
+      const description = llmsEntryDescription(entry, locale);
+      const url = buildSiteUrl(siteConfig?.siteId, entry.sitePath ?? entry.slug, locale);
+      lines.push(`- [${title}](${url})${description ? `: ${description}` : ''}`);
+    }
+    lines.push('');
+  }
+  const full = [`# ${siteTitle} — Full documentation`, ''];
+  for (const locale of LOCALES) {
+    for (const entry of sortedEntries) {
+      const file = pageFileFor(locale, entry);
+      const markdown = await read(file).catch(() => '');
+      if (!markdown.trim()) continue;
+      full.push(`## ${llmsEntryTitle(entry, locale)} (${locale})`, '', llmsPageBody(markdown), '');
+    }
+  }
+  await mkdir(dirname(outputPaths.llms), { recursive: true });
+  await writeFile(outputPaths.llms, `${lines.join('\n').trimEnd()}\n`);
+  await mkdir(dirname(outputPaths.llmsFull), { recursive: true });
+  await writeFile(outputPaths.llmsFull, `${full.join('\n').trimEnd()}\n`);
+};
+
 const checkSiteTemplates = async (errors) => {
   for (const name of ['overview', 'theme']) {
     const template = siteConfig?.templates?.[name];
@@ -3406,6 +3577,18 @@ const matchesComponentOption = (entry, name) =>
   entry.name === name ||
   entry.meta?.name === name;
 
+const checkContentConsistency = (entry, locale, content, errors) => {
+  for (const line of content.split(/\r?\n/)) {
+    const match = line.match(/^(#{1,6})\s+(.+?)(#{1,6})\s+(.+)$/);
+    if (match && match[2].trim() === match[4].trim()) {
+      errors.push(`${entry.slug}/${locale} 存在重复拼接标题：${line.trim()}`);
+    }
+  }
+  if (content.includes('docs/agents/AGENTS.md')) {
+    errors.push(`${entry.slug}/${locale} 引用了已废弃的 docs/agents/AGENTS.md`);
+  }
+};
+
 const checkEntry = async (entry, seen, errors) => {
   if (seen.has(entry.slug)) errors.push(`slug 重复：${entry.slug}`);
   seen.add(entry.slug);
@@ -3417,11 +3600,17 @@ const checkEntry = async (entry, seen, errors) => {
     );
   }
 
-  if (entry.kind !== 'component' && entry.kind !== 'cli') {
-    for (const locale of LOCALES) {
-      const source = await readLocalizedFiles(entry.contentPaths?.[locale], { trim: true });
-      if (!source.trim()) errors.push(`${entry.slug} 缺少 ${locale} 内容文件`);
+  for (const locale of LOCALES) {
+    if (entry.kind === 'component') {
+      if (entry.content?.[locale])
+        checkContentConsistency(entry, locale, entry.content[locale], errors);
+      continue;
     }
+    const source = await readLocalizedFiles(entry.contentPaths?.[locale], { trim: true });
+    if (entry.kind !== 'cli' && !source.trim()) {
+      errors.push(`${entry.slug} 缺少 ${locale} 内容文件`);
+    }
+    checkContentConsistency(entry, locale, source, errors);
   }
 
   await checkTemplate(entry, templateOption || entry.templateReadmePath, errors);
@@ -3440,9 +3629,6 @@ const checkReadme = async (entry, errors) => {
     if (!content.trim()) {
       errors.push(`${entry.slug} 缺少 ${label}`);
       continue;
-    }
-    if (!/自动生成|Auto-generated/.test(content)) {
-      errors.push(`${entry.slug}/${label} 缺少生成标记（禁止手写）`);
     }
     const alternateLocale = locale === SOURCE_LOCALE ? DEFAULT_LOCALE : SOURCE_LOCALE;
     const alternateFile = entry.readmePaths?.[alternateLocale];
@@ -3703,6 +3889,7 @@ const main = async () => {
     await writeSidebar(siteComponents, siteExtras, pluginCtx.sidebar);
     await writeNav(pluginCtx.nav);
     await writeManifest(entries);
+    await writeLlms(entries);
     await runPlugins(plugins, 'afterRender', pluginCtx);
     report(
       'info',

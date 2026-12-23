@@ -14,9 +14,24 @@ const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-docs-config-'));
 const writePackage = async (root, extra = {}) => {
   await mkdir(join(root, 'src'), { recursive: true });
   await mkdir(join(root, 'content'), { recursive: true });
+  const packageName = extra.name ?? '@uilo/cli-demo';
+  const repository =
+    typeof extra.pkg?.repository === 'object' && extra.pkg.repository
+      ? extra.pkg.repository
+      : {
+          type: 'git',
+          url:
+            extra.pkg?.repository ??
+            `https://github.com/UiloOrg/${String(packageName).replace(/^@[^/]+\//, '')}.git`,
+        };
   await writeFile(
     join(root, 'package.json'),
-    JSON.stringify({ name: extra.name ?? '@uilo/cli-demo', version: '0.1.0', ...extra.pkg }),
+    JSON.stringify({
+      name: packageName,
+      version: '0.1.0',
+      ...extra.pkg,
+      repository,
+    }),
   );
   await writeFile(
     join(root, 'content', 'zh-CN.md'),
@@ -188,7 +203,7 @@ test('check reports hand-written README and passes after readme generation', asy
   run(['check', '--readmes'], root);
 
   const readme = await readFile(join(root, 'README.md'), 'utf8');
-  assert.match(readme, /Auto-generated/);
+  assert.doesNotMatch(readme, /Auto-generated/);
   assert.match(readme, /https:\/\/uiloorg\.github\.io\/platform\/libs\/demo/);
 });
 
@@ -198,7 +213,13 @@ test('site config aggregates component packages with explicit kind', async (t) =
   const dir = join(root, 'packages', 'basic', 'demo');
   await mkdir(join(dir, 'src'), { recursive: true });
   await mkdir(join(dir, 'examples'), { recursive: true });
-  await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
+    }),
+  );
   await writeFile(
     join(dir, 'src', 'meta.ts'),
     `export const meta = {
@@ -308,13 +329,13 @@ test('site config readmes generates README files for each entry', async (t) => {
   );
 
   run([], root);
-  assert.match(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
-  assert.match(await readFile(join(pkg, 'README.zh-CN.md'), 'utf8'), /自动生成/);
+  assert.doesNotMatch(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
+  assert.doesNotMatch(await readFile(join(pkg, 'README.zh-CN.md'), 'utf8'), /自动生成/);
 
   await rm(join(pkg, 'README.md'));
   await rm(join(pkg, 'README.zh-CN.md'));
   run(['build', '--readmes'], root);
-  assert.match(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
+  assert.doesNotMatch(await readFile(join(pkg, 'README.md'), 'utf8'), /Auto-generated/);
 });
 
 test('CLI commands expose scoped options and reject unsupported flags', async (t) => {

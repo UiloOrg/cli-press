@@ -13,7 +13,13 @@ const writeComponent = async (dir) => {
   await mkdir(join(dir, 'src'), { recursive: true });
   await mkdir(join(dir, 'src', 'i18n'), { recursive: true });
   await mkdir(join(dir, 'examples'), { recursive: true });
-  await writeFile(join(dir, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
+    }),
+  );
   await writeFile(
     join(dir, 'src', 'meta.ts'),
     `export const meta = {
@@ -86,6 +92,38 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   assert.match(zh, /data-demo="advanced"/);
 });
 
+test('README and page repository links use package.json repository instead of package name', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: { type: 'git', url: 'git+https://github.com/UiloOrg/cli-config.git' },
+    }),
+  );
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+  const readme = await readFile(join(root, 'README.md'), 'utf8');
+  assert.match(readme, /\[UiloOrg\/cli-config\]\(https:\/\/github\.com\/UiloOrg\/cli-config\)/);
+  assert.doesNotMatch(readme, /github\.com\/UiloOrg\/kit-demo/);
+});
+
+test('missing real repository metadata fails instead of guessing from package name', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
+  await assert.rejects(
+    async () =>
+      execFileSync('node', [generate, '--root', root, '--standalone'], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+      }),
+    /无法确定真实仓库链接/,
+  );
+});
+
 test('README docs base URL can be overridden', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -131,7 +169,11 @@ test('package.json is the last meta fallback', async (t) => {
   await rm(join(root, 'src', 'meta.ts'));
   await writeFile(
     join(root, 'package.json'),
-    JSON.stringify({ name: '@uilo/kit-demo', uilo: { since: '0.2.0' } }),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
+      uilo: { since: '0.2.0' },
+    }),
   );
   await writeFile(
     join(root, 'src', 'i18n', 'zh-CN.json'),
@@ -501,7 +543,13 @@ test('cross-component exported type aliases link to their docs definition', asyn
   await mkdir(join(docs, '.vitepress'), { recursive: true });
   await mkdir(join(shared, 'src'), { recursive: true });
   await mkdir(join(shared, 'examples'), { recursive: true });
-  await writeFile(join(shared, 'package.json'), JSON.stringify({ name: '@uilo/kit-shared' }));
+  await writeFile(
+    join(shared, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-shared',
+      repository: 'https://github.com/UiloOrg/kit-shared.git',
+    }),
+  );
   await writeFile(
     join(shared, 'src', 'meta.ts'),
     `export const meta = {
@@ -596,6 +644,7 @@ test('uilo.examplesOrder controls generated example order', async (t) => {
     join(component, 'package.json'),
     JSON.stringify({
       name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
       uilo: { examplesOrder: ['GeneratedDemo', 'BasicDemo'] },
     }),
   );
@@ -619,7 +668,13 @@ test('BasicDemo defaults to first without examplesOrder', async (t) => {
   const docs = join(root, 'docs');
   await writeComponent(component);
   await mkdir(join(docs, '.vitepress'), { recursive: true });
-  await writeFile(join(component, 'package.json'), JSON.stringify({ name: '@uilo/kit-demo' }));
+  await writeFile(
+    join(component, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
+    }),
+  );
   for (const name of ['AdvancedDemo', 'GeneratedDemo']) {
     await writeFile(join(component, 'examples', `${name}.vue`), '<template><div /></template>\n');
   }
@@ -758,7 +813,11 @@ test('uilo.flushExamples marks generated example blocks as flush', async (t) => 
   await mkdir(join(docs, '.vitepress'), { recursive: true });
   await writeFile(
     join(component, 'package.json'),
-    JSON.stringify({ name: '@uilo/kit-demo', uilo: { flushExamples: true } }),
+    JSON.stringify({
+      name: '@uilo/kit-demo',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
+      uilo: { flushExamples: true },
+    }),
   );
 
   execFileSync('node', [generate, '--root', root, '--docs', docs]);
@@ -814,6 +873,7 @@ const writeExtra = async (root, member, content, source = '') => {
       name: `@uilo/kit-${name}`,
       version: '0.1.2',
       description: '包描述。',
+      repository: `https://github.com/UiloOrg/kit-${name}.git`,
       uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
     }),
   );
@@ -911,7 +971,7 @@ test('extras README is generated from the content source', async (t) => {
     en,
     /English \| \[简体中文\]\(https:\/\/github\.com\/UiloOrg\/kit-style\/blob\/main\/README\.zh-CN\.md\)/,
   );
-  assert.match(en, /> Auto-generated\. Edit `content\/zh-CN\.md`/);
+  assert.doesNotMatch(en, /Auto-generated/);
   assert.match(en, /https:\/\/uilo\.dev\/components\/kit-style/);
   assert.match(en, /## Install\n\n```bash\npnpm add @uilo\/kit-style\n```/);
   assert.match(en, /## Usage/);
@@ -926,7 +986,7 @@ test('extras README is generated from the content source', async (t) => {
   assert.match(zh, /https:\/\/uilo\.dev\/zh-CN\/components\/kit-style/);
   assert.match(zh, /## 安装/);
   assert.match(zh, /## 内容/);
-  assert.match(zh, /自动生成，请修改包内 `content\/zh-CN\.md`/);
+  assert.doesNotMatch(zh, /自动生成/);
 });
 
 test('extras examples are rendered on the page and README', async (t) => {
@@ -1038,6 +1098,7 @@ test('extras without a content source fail with a clear error', async (t) => {
     JSON.stringify({
       name: '@uilo/kit-style',
       version: '0.1.2',
+      repository: 'https://github.com/UiloOrg/kit-style.git',
       uilo: { titles: { 'zh-CN': '示例能力', 'en-US': 'Sample ability' } },
     }),
   );
@@ -1350,6 +1411,7 @@ const writeLibraryPackage = async (root, { bin, exportsField, files = {} } = {})
       name: '@uilo/kit-demo',
       version: '0.2.0',
       description: '演示库。',
+      repository: 'https://github.com/UiloOrg/kit-demo.git',
       ...(bin ? { bin } : {}),
       ...(exportsField ? { exports: exportsField } : {}),
     }),
@@ -1720,7 +1782,14 @@ test('site input explicitly declares entries and output overrides docs directory
 
 const writeLibraryAt = async (dir, { name = '@uilo/kit-demo', slug = 'kit-demo' } = {}) => {
   await mkdir(join(dir, 'content'), { recursive: true });
-  await writeFile(join(dir, 'package.json'), JSON.stringify({ name, version: '0.1.0' }));
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name,
+      version: '0.1.0',
+      repository: `https://github.com/UiloOrg/${slug}.git`,
+    }),
+  );
   await writeFile(
     join(dir, 'uilo.config.mjs'),
     `export default {
@@ -1752,7 +1821,11 @@ test('package input roles support custom files, globs, localized sources and out
   await mkdir(join(input, 'templates'), { recursive: true });
   await writeFile(
     join(input, 'meta', 'package.json'),
-    JSON.stringify({ name: '@uilo/kit-custom', version: '0.2.0' }),
+    JSON.stringify({
+      name: '@uilo/kit-custom',
+      version: '0.2.0',
+      repository: 'https://github.com/UiloOrg/kit-custom.git',
+    }),
   );
   await writeFile(
     join(input, 'meta', 'custom.ts'),
@@ -1947,11 +2020,11 @@ test('site input globs/ignore and separate output paths work for arbitrary layou
     [['kit-alpha', 'ui']],
   );
   assert.equal(manifest.missing, 'meta/missing.json');
-  assert.match(
+  assert.doesNotMatch(
     await readFile(join(root, 'workspace', 'packages', 'alpha', 'README.md'), 'utf8'),
     /Auto-generated/,
   );
-  assert.match(
+  assert.doesNotMatch(
     await readFile(join(root, 'workspace', 'packages', 'alpha', 'README.zh-CN.md'), 'utf8'),
     /自动生成/,
   );
@@ -2069,7 +2142,13 @@ test('programmatic buildSite returns site metadata and generated README paths', 
   t.after(() => rm(root, { recursive: true, force: true }));
   const pkgDir = join(root, 'packages', 'guide');
   await mkdir(join(pkgDir, 'content'), { recursive: true });
-  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({ name: '@uilo/guide-demo' }));
+  await writeFile(
+    join(pkgDir, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/guide-demo',
+      repository: 'https://github.com/UiloOrg/guide-demo.git',
+    }),
+  );
   await writeFile(
     join(pkgDir, 'uilo.config.mjs'),
     `export default { docs: { package: { kind: 'guide', name: 'Guide', slug: 'guide' } } };\n`,
@@ -2150,7 +2229,13 @@ test('dry-run writes nothing and json emits structured logs', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'content'), { recursive: true });
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@uilo/guide-demo' }));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/guide-demo',
+      repository: 'https://github.com/UiloOrg/guide-demo.git',
+    }),
+  );
   await writeFile(join(root, 'content', 'zh-CN.md'), '指南正文。\n');
   await writeFile(join(root, 'content', 'en-US.md'), 'Guide body.\n');
   await writeFile(
@@ -2387,4 +2472,93 @@ test('nested area pages use relative example and theme imports from the copied l
   const page = await readFile(join(root, 'docs', 'components', 'alpha.md'), 'utf8');
   assert.match(page, /from '\.\.\/\.\.\/packages\/alpha\/examples\/BasicDemo\.vue'/);
   assert.match(page, /from '\.\.\/\.vitepress\/components\/DocLink\.vue'/);
+});
+
+test('site build writes deterministic llms index and full output and folds README API', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeExtra(root, 'commons/style', extraContent(), 'export function demo(): void {}\n');
+  await writeFile(
+    join(root, 'commons', 'style', 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    package: {
+      kind: 'library',
+      name: '@uilo/kit-style',
+      slug: 'kit-style',
+      readmeApi: 'collapsible',
+      siteId: 'kit',
+      sitePath: 'components/kit-style',
+      category: 'foundations',
+      since: '0.1.2',
+    },
+  },
+};
+`,
+  );
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      title: 'Kit Docs',
+      description: { 'zh-CN': '组件文档', 'en-US': 'Component docs' },
+      readmes: true,
+      input: { entries: [{ dir: 'commons/style', group: 'foundations' }] },
+      output: { root: 'docs' },
+    },
+  },
+};
+`,
+  );
+  execFileSync('node', [generate, '--root', root]);
+  const index = await readFile(join(root, 'docs', 'public', 'llms.txt'), 'utf8');
+  assert.match(index, /^# Kit Docs/m);
+  assert.match(index, /Component docs/);
+  assert.match(index, /kit\/components\/kit-style/);
+  const full = await readFile(join(root, 'docs', 'public', 'llms-full.txt'), 'utf8');
+  assert.match(full, /Base styles for Uilo\./);
+  assert.doesNotMatch(full, /<script setup>/);
+  const readme = await readFile(join(root, 'commons', 'style', 'README.md'), 'utf8');
+  assert.match(readme, /<details>\n<summary>API reference \(expand\)<\/summary>/);
+  assert.ok(readme.indexOf('Base styles for Uilo.') < readme.indexOf('## API'));
+
+  const second = await readFile(join(root, 'docs', 'public', 'llms-full.txt'), 'utf8');
+  execFileSync('node', [generate, '--root', root]);
+  assert.equal(await readFile(join(root, 'docs', 'public', 'llms-full.txt'), 'utf8'), second);
+});
+
+test('check rejects duplicate concatenated headings and obsolete rules entry paths', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeExtra(root, 'commons/style', {
+    zh: '## 标题### 标题\n\n正文。\n',
+    en: '## Title\n\nBody.\n',
+  });
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      input: { entries: [{ dir: 'commons/style', group: 'foundations' }] },
+      output: { root: 'docs' },
+    },
+  },
+};
+`,
+  );
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--check'], { stdio: 'pipe' }),
+    /重复拼接标题/,
+  );
+  await writeFile(
+    join(root, 'commons', 'style', 'content', 'zh-CN.md'),
+    '## 标题\n\n参考 docs/agents/AGENTS.md。\n',
+  );
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--check'], { stdio: 'pipe' }),
+    /docs\/agents\/AGENTS\.md/,
+  );
 });

@@ -1,8 +1,5 @@
 export const TEXT = {
   'zh-CN': {
-    generated:
-      '自动生成，请修改组件 `<script>` 块的 TSDoc、`src/i18n/*.json` 文案或 `package.json` 的 `uilo` 后运行 `pnpm docs:gen`。',
-    generatedExtra: '自动生成，请修改包内 `content/zh-CN.md` 后运行 `pnpm docs:gen`。',
     category: '分类',
     since: '起始版本',
     docs: '文档',
@@ -50,10 +47,6 @@ export const TEXT = {
     index: '# 组件总览',
   },
   'en-US': {
-    generated:
-      'Auto-generated. Edit TSDoc in the component `<script>` block, copy in `src/i18n/*.json`, or `uilo` in `package.json`, then run `pnpm docs:gen`.',
-    generatedExtra:
-      'Auto-generated. Edit `content/zh-CN.md` in this package, then run `pnpm docs:gen`.',
     category: 'Category',
     since: 'Since',
     docs: 'Documentation',

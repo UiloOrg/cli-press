@@ -393,6 +393,8 @@ export const resolveSitePaths = ({ root, siteConfig, docsExplicit, explicitDocsD
     nav: expand(output.nav ?? '.vitepress/nav.json'),
     manifest: expand(output.manifest ?? '.uilo-docs/manifest.json'),
     missing: expand(output.missing ?? 'i18n-missing.json'),
+    llms: expand(output.llms ?? 'public/llms.txt'),
+    llmsFull: expand(output.llmsFull ?? 'public/llms-full.txt'),
   };
 };
 

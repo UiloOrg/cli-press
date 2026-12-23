@@ -16,7 +16,11 @@ const writeLibraryPackage = async (dir) => {
   await mkdir(join(dir, 'docs', 'i18n'), { recursive: true });
   await writeFile(
     join(dir, 'package.json'),
-    JSON.stringify({ name: '@uilo/kit-alpha', version: '0.1.0' }),
+    JSON.stringify({
+      name: '@uilo/kit-alpha',
+      version: '0.1.0',
+      repository: 'https://github.com/UiloOrg/kit-alpha.git',
+    }),
   );
   await writeFile(
     join(dir, 'lib', 'index.ts'),
@@ -144,7 +148,13 @@ test('check renders page and README templates and catches missing variables', as
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'content'), { recursive: true });
   await mkdir(join(root, 'templates'), { recursive: true });
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: '@uilo/guide-demo' }));
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({
+      name: '@uilo/guide-demo',
+      repository: 'https://github.com/UiloOrg/guide-demo.git',
+    }),
+  );
   await writeFile(join(root, 'content', 'zh-CN.md'), '指南正文。\n');
   await writeFile(join(root, 'content', 'en-US.md'), 'Guide body.\n');
   await writeFile(join(root, 'templates', 'page.ejs'), '# <%= missingVariable %>\n');

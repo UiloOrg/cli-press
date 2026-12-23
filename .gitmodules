@@ -9,3 +9,19 @@
 [submodule "docs/agents/release"]
 	path = docs/agents/release
 	url = git@github.com:UiloOrg/agent-rules-release.git
+
+[submodule "docs/agents.custom/core"]
+	path = docs/agents.custom/core
+	url = git@github.com:UiloOrg/agent-rules-core-custom.git
+
+[submodule "docs/agents.custom/testing"]
+	path = docs/agents.custom/testing
+	url = git@github.com:UiloOrg/agent-rules-testing-custom.git
+
+[submodule "docs/agents.custom/release"]
+	path = docs/agents.custom/release
+	url = git@github.com:UiloOrg/agent-rules-release-custom.git
+
+[submodule "docs/agents.custom/private"]
+	path = docs/agents.custom/private
+	url = git@github.com:UiloOrg/agent-rules-private.git

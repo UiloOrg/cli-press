@@ -45,12 +45,12 @@ pnpm add @uilo/cli-docs
 pnpm add -D @uilo/cli-docs @uilo/config
 
 # 单包：生成 README，再做全量校验
-pnpm exec uilo-docs readme --root .
-pnpm exec uilo-docs check --root . --standalone --readmes
+pnpm exec uilo-docs readme
+pnpm exec uilo-docs check --standalone --readmes
 
 # 聚合站点：显式 build（也可省略 build）；--dry-run 只校验不写盘
-pnpm exec uilo-docs build --root .
-pnpm exec uilo-docs build --root . --dry-run
+pnpm exec uilo-docs build
+pnpm exec uilo-docs build --dry-run
 ```
 
 配置写在包或仓库根的 `uilo.config.*` 的 `docs` 字段中，类型由 [`DocsConfig`](https://uiloorg.github.io/cli/zh-CN/packages/config#type-DocsConfig) 定义：
@@ -148,7 +148,7 @@ export default defineUiloConfig({
 });
 ```
 
-运行 `pnpm exec uilo-docs build --root .`（默认命令，可省略 `build`）生成站点页面、sidebar、manifest 与缺失报告；需要同时生成包级 README 时加 `--readmes` 或设置 `docs.site.readmes: true`。
+运行 `pnpm exec uilo-docs build`（默认命令，可省略 `build`）生成站点页面、sidebar、manifest 与缺失报告；需要同时生成包级 README 时加 `--readmes` 或设置 `docs.site.readmes: true`。
 
 ## 配置方式
 
@@ -398,7 +398,7 @@ process.stdout.write(JSON.stringify({ translations }));
 ```
 
 ```bash
-UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate --root .
+UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate
 ```
 
 ## 插件
@@ -455,15 +455,15 @@ export const examplePlugin = definePlugin({
 
 ```bash
 # 生成并校验（真实构建，会写盘）
-pnpm exec uilo-docs build --root . --readmes
-pnpm exec uilo-docs check --root . --readmes
+pnpm exec uilo-docs build --readmes
+pnpm exec uilo-docs check --readmes
 
 # 只读预检（不写盘），适合 PR 或发布前
-pnpm exec uilo-docs check --root . --readmes
-pnpm exec uilo-docs build --root . --dry-run
+pnpm exec uilo-docs check --readmes
+pnpm exec uilo-docs build --dry-run
 
 # 单包
-pnpm exec uilo-docs check --root . --standalone --readmes
+pnpm exec uilo-docs check --standalone --readmes
 ```
 
 `check` 失败时退出码为 `1`；`--json` 下每行日志（含错误）输出为可解析 JSON。生成的站点还会写出 `public/llms.txt` 与 `public/llms-full.txt`，供代理快速发现文档入口。

@@ -45,12 +45,12 @@ One tool covers both package READMEs and aggregated documentation sites, so docs
 pnpm add -D @uilo/cli-docs @uilo/config
 
 # Single package: generate READMEs, then validate everything
-pnpm exec uilo-docs readme --root .
-pnpm exec uilo-docs check --root . --standalone --readmes
+pnpm exec uilo-docs readme
+pnpm exec uilo-docs check --standalone --readmes
 
 # Aggregated site: explicit build (or omit build); --dry-run validates without writing
-pnpm exec uilo-docs build --root .
-pnpm exec uilo-docs build --root . --dry-run
+pnpm exec uilo-docs build
+pnpm exec uilo-docs build --dry-run
 ```
 
 Put configuration under `docs` in `uilo.config.*` at the package or repository root. Its type is [`DocsConfig`](https://uiloorg.github.io/cli/packages/config#type-DocsConfig):
@@ -148,7 +148,7 @@ export default defineUiloConfig({
 });
 ```
 
-Run `pnpm exec uilo-docs build --root .` (the default command, so `build` may be omitted) to generate site pages, the sidebar, manifest and missing report. Add `--readmes` or set `docs.site.readmes: true` to also write per-package READMEs.
+Run `pnpm exec uilo-docs build` (the default command, so `build` may be omitted) to generate site pages, the sidebar, manifest and missing report. Add `--readmes` or set `docs.site.readmes: true` to also write per-package READMEs.
 
 ## Configuration
 
@@ -398,7 +398,7 @@ process.stdout.write(JSON.stringify({ translations }));
 ```
 
 ```bash
-UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate --root .
+UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate
 ```
 
 ## Plugins
@@ -455,15 +455,15 @@ Hooks run by `order`, then `name`: `beforeCollect` → collect `entries` → `af
 
 ```bash
 # Build and validate (real build, writes files)
-pnpm exec uilo-docs build --root . --readmes
-pnpm exec uilo-docs check --root . --readmes
+pnpm exec uilo-docs build --readmes
+pnpm exec uilo-docs check --readmes
 
 # Read-only preflight (no writes) for PRs or release gates
-pnpm exec uilo-docs check --root . --readmes
-pnpm exec uilo-docs build --root . --dry-run
+pnpm exec uilo-docs check --readmes
+pnpm exec uilo-docs build --dry-run
 
 # Single package
-pnpm exec uilo-docs check --root . --standalone --readmes
+pnpm exec uilo-docs check --standalone --readmes
 ```
 
 `check` exits `1` on failure; with `--json` every log line (including errors) is parseable JSON. Site builds also write `public/llms.txt` and `public/llms-full.txt` so agents can discover documentation entry points quickly.

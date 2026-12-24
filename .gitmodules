@@ -1,14 +1,14 @@
 [submodule "docs/agents/core"]
 	path = docs/agents/core
-	url = git@github.com:UiloOrg/agent-rules-core.git
+	url = git@github.com:UiloOrg/agent-rules-core-zh.git
 
 [submodule "docs/agents/testing"]
 	path = docs/agents/testing
-	url = git@github.com:UiloOrg/agent-rules-testing.git
+	url = git@github.com:UiloOrg/agent-rules-testing-zh.git
 
 [submodule "docs/agents/release"]
 	path = docs/agents/release
-	url = git@github.com:UiloOrg/agent-rules-release.git
+	url = git@github.com:UiloOrg/agent-rules-release-zh.git
 
 [submodule "docs/agents.custom/core"]
 	path = docs/agents.custom/core

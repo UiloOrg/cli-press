@@ -493,11 +493,10 @@ const pascalComponentName = (packageName) => {
   return /^U[A-Z]/.test(pascal) ? pascal : `U${pascal}`;
 };
 
-/** package.json 回退元数据：名称派生、分类按目录、版本作起始版本。 */
+/** package.json 回退元数据：名称派生、分类按目录。 */
 const metaFromPackage = (pkg, category = '') => ({
   name: pkg.uilo?.name ?? pascalComponentName(pkg.name),
   category,
-  since: pkg.uilo?.since ?? pkg.version ?? '0.1.0',
   title: pascalComponentName(pkg.name),
   description: '',
 });
@@ -506,7 +505,6 @@ const normalizeMeta = (value, category = '') => ({
   ...value,
   name: value.name ?? '',
   category: value.category ?? category,
-  since: value.since ?? '0.1.0',
   title: value.title ?? value.name ?? '',
   description: value.description ?? '',
 });
@@ -984,7 +982,6 @@ const loadComponent = async (
   const normalizedMeta = {
     ...meta,
     name: entryConfig?.name ?? meta.name,
-    since: entryConfig?.since ?? meta.since,
   };
   const slug = entryConfig?.slug ?? slugOf(normalizedMeta.name ?? pkg.name);
 
@@ -1327,7 +1324,7 @@ title: ${JSON.stringify(`${meta.name} ${info.title}`)}
 
 ${info.description}
 
-<p class="component-meta">${componentCategoryLabel(component, locale)} · ${t('since')} ${meta.since ?? '0.1.0'} · <DocLink href="${repo}">${t('source')}</DocLink></p>
+<p class="component-meta">${componentCategoryLabel(component, locale)} · <DocLink href="${repo}">${t('source')}</DocLink></p>
 
 ## ${t('install')}
 
@@ -1486,7 +1483,6 @@ const renderReadme = async (component, locale) => {
   const exampleBody = readmeExamples(component, locale);
   const docsUrl = readmeDocsUrl(locale, component.slug, component);
   const category = componentCategoryLabel(component, locale);
-  const since = meta.since ?? '0.1.0';
   const title = `# ${meta.name} ${info.title}`;
   const banner = readmeBanner(component.readmeBanner, meta.name);
   const languageSwitch = readmeLanguageSwitch(
@@ -1526,7 +1522,6 @@ ${languageSwitch}
 ${info.description}
 
 ${fieldLine(locale, t('category'), category)}
-${fieldLine(locale, t('since'), since)}
 ${fieldLine(locale, t('repo'), `[${repoLabel}](${repo})`)}
 ${fieldLine(locale, t('docs'), `[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})`)}
 
@@ -2161,7 +2156,6 @@ const loadExtraEntry = async (dir, { group, member, kind = 'library', config } =
     templateReadmePath: paths.templates.readme,
     templatePagePath: paths.templates.page,
     version: pkg.version,
-    since: config?.since ?? pkg.uilo?.since,
     description:
       normalizeLocalized(config?.summary) ?? extraDescriptions(translations, pkg.description ?? ''),
     sitePath: config?.sitePath ?? defaultSitePath(kind, slug),
@@ -2335,7 +2329,6 @@ const docFor = (node) => {
     en: parsed.en,
     deprecated: parsed.tags.deprecated ?? '',
     deprecatedEn: parsed.tags.deprecatedEn ?? '',
-    since: parsed.tags.since ?? '',
     example: parsed.tags.example ?? '',
     exampleEn: parsed.tags.exampleEn ?? '',
     see: parsed.tags.see ?? '',
@@ -2846,7 +2839,6 @@ const docMetaMarkdown = (item, locale) => {
   const meta = localizedMeta(item, locale);
   const blocks = [];
   if (meta.deprecated) blocks.push(`**${t('deprecated')}**：${meta.deprecated}`);
-  if (item.since) blocks.push(`**${t('sinceLabel')}**：${item.since}`);
   if (meta.example) blocks.push(`**${t('example')}**：\n\n${meta.example}`);
   if (meta.see) blocks.push(`**${t('see')}**：${meta.see}`);
   return blocks;
@@ -3023,7 +3015,6 @@ const classApiView = (classes, locale) => {
     descriptionEn: locale === 'en-US' ? cls.descriptionEn || '' : cls.descriptionEn,
     deprecated: cls.deprecated,
     deprecatedEn: cls.deprecatedEn,
-    since: cls.since,
     params: localizedParams(cls.params, locale).map((param) => ({
       name: param.name,
       type: param.type,
@@ -3187,7 +3178,6 @@ const renderExtraPage = async (extra, locale, outputDir) => {
   const vp = relativeDirImport(pageDir, join(outputPaths.root, '.vitepress'));
   const title = configText(extra.title, locale) || extra.name;
   const heading = title === extra.name ? title : `${title} ${extra.name}`;
-  const since = extra.since ?? extra.version ?? '0.1.0';
   const { description: contentDescription, body } = await readExtraContent(extra, locale);
   const description = configText(extra.summary, locale) || contentDescription;
   const whenToUse = configText(extra.whenToUse, locale);
@@ -3224,7 +3214,7 @@ const renderExtraPage = async (extra, locale, outputDir) => {
       api: blocks.join('\n\n'),
       commands: commandsMarkdown,
       install,
-      metaLine: `<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>`,
+      metaLine: `<p class="component-meta">${extraGroupLabel(extra, locale)} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>`,
       script,
       repo: extra.repo,
       text: TEXT[locale],
@@ -3243,7 +3233,7 @@ title: ${JSON.stringify(heading)}
 
 ${description}${whenToUse ? `\n\n**${t('whenToUse')}${labelSuffix(locale)}${whenToUse}` : ''}
 
-<p class="component-meta">${extraGroupLabel(extra, locale)} · ${t('since')} ${since} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>
+<p class="component-meta">${extraGroupLabel(extra, locale)} · <DocLink href="${extra.repo}">${t('source')}</DocLink></p>
 
 ${install}
 
@@ -3258,7 +3248,6 @@ const renderExtraReadme = async (extra, locale) => {
   const repo = extra.repo;
   const repoLabel = extra.repoLabel ?? repo.replace('https://github.com/', '');
   const docsUrl = readmeDocsUrl(locale, extra.slug, extra);
-  const since = extra.since ?? extra.version ?? '0.1.0';
   const { description: contentDescription, body } = await readExtraContent(extra, locale);
   const description = configText(extra.summary, locale) || contentDescription;
   const whenToUse = configText(extra.whenToUse, locale);
@@ -3300,7 +3289,6 @@ ${languageSwitch}
 ${description}${whenToUse ? `\n\n**${t('whenToUse')}**：${whenToUse}` : ''}
 
 ${fieldLine(locale, t('category'), extraGroupLabel(extra, locale))}
-${fieldLine(locale, t('since'), since)}
 ${fieldLine(locale, t('repo'), `[${repoLabel}](${repo})`)}
 ${fieldLine(locale, t('docs'), `[${docsUrl.replace(/^https?:\/\//, '')}](${docsUrl})`)}
 

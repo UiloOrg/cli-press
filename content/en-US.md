@@ -86,7 +86,6 @@ export default defineUiloConfig({
 export const meta = {
   name: 'UDemo',
   category: 'basic',
-  since: '0.1.0',
   i18n: {
     'zh-CN': { title: '演示', description: '演示组件。' },
     'en-US': { title: 'Demo', description: 'Demo component.' },
@@ -146,7 +145,7 @@ Common top-level fields of `docs.package` ([`DocsPackageConfig`](/packages/confi
 | `repository`                      | Real repository URL used for source links and README language switching                     | Falls back to `package.json` `repository` (including `directory`) or git remote of the package directory; fails when unresolvable |
 | `siteId` / `sitePath`             | Docs site ownership and site path; `sitePath` must start with the route prefix for its kind | Optional; used for README links and cross-site checks                                                                             |
 | `title` / `summary` / `whenToUse` | Localized title, summary and usage guidance for pages and README                            | Title and summary fall back to `meta` / `i18n`; `whenToUse` is config-only                                                        |
-| `category` / `since`              | Localized category label and starting version                                               | `since` defaults to `0.1.0`                                                                                                       |
+| `category`                        | Localized category label                                                                    | Optional                                                                                                                           |
 | `examplesOrder` / `flushExamples` | Example ordering and flush line-break control                                               | Optional                                                                                                                          |
 | `readmeApi`                       | API reference presentation in README: `inline` (default) or `collapsible`                   | Optional; `collapsible` wraps API in `<details>`                                                                                  |
 | `readmeBanner`                    | README top banner image config                                                              | Optional                                                                                                                          |

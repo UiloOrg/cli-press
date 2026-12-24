@@ -1,7 +1,6 @@
 export const TEXT = {
   'zh-CN': {
     category: '分类',
-    since: '起始版本',
     docs: '文档',
     install: '安装',
     usage: '使用',
@@ -34,7 +33,6 @@ export const TEXT = {
     member: '成员',
     enumMember: '枚举成员',
     deprecated: '已废弃',
-    sinceLabel: '始于',
     example: '示例',
     see: '参见',
     overviewTitle: '# 组件总览',
@@ -48,7 +46,6 @@ export const TEXT = {
   },
   'en-US': {
     category: 'Category',
-    since: 'Since',
     docs: 'Documentation',
     install: 'Install',
     usage: 'Usage',
@@ -81,7 +78,6 @@ export const TEXT = {
     member: 'Member',
     enumMember: 'Enum member',
     deprecated: 'Deprecated',
-    sinceLabel: 'Since',
     example: 'Example',
     see: 'See also',
     overviewTitle: '# Components',

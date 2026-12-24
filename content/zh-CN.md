@@ -86,7 +86,6 @@ export default defineUiloConfig({
 export const meta = {
   name: 'UDemo',
   category: 'basic',
-  since: '0.1.0',
   i18n: {
     'zh-CN': { title: '演示', description: '演示组件。' },
     'en-US': { title: 'Demo', description: 'Demo component.' },
@@ -146,7 +145,7 @@ export default defineUiloConfig({
 | `repository`                      | 真实仓库链接（源码链接与 README 语言切换使用）            | 省略时取 `package.json` 的 `repository`（含 `directory`）或当前目录 git remote；无法解析时报错 |
 | `siteId` / `sitePath`             | 文档站归属与站内路径；`sitePath` 必须匹配对应路由此前缀起 | 可选；用于 README 文档链接与跨站校验                                                           |
 | `title` / `summary` / `whenToUse` | 页面与 README 的本地化标题、摘要与使用场景                | 标题与摘要可从 `meta` / `i18n` 推导；`whenToUse` 只来自配置                                    |
-| `category` / `since`              | 本地化分类标签与起始版本                                  | `since` 默认 `0.1.0`                                                                           |
+| `category`                        | 本地化分类标签                                            | 可选                                                                                           |
 | `examplesOrder` / `flushExamples` | 示例排序与 flush 换行控制                                 | 可选                                                                                           |
 | `readmeApi`                       | README 中 API 参考展示：`inline`（默认）或 `collapsible`  | 可选；`collapsible` 使用 `<details>` 折叠                                                      |
 | `readmeBanner`                    | README 顶部横幅图片配置                                   | 可选                                                                                           |

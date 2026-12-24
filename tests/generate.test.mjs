@@ -25,7 +25,6 @@ const writeComponent = async (dir) => {
     `export const meta = {
   name: 'UDemo',
   category: 'basic',
-  since: '0.1.0',
   i18n: {
     'zh-CN': { title: '演示', description: '演示组件。' },
     'en-US': { title: 'Demo', description: 'Demo component.' },
@@ -148,7 +147,6 @@ test('meta.json at the package root is used when meta.ts is absent', async (t) =
       {
         name: 'UDemo',
         category: 'basic',
-        since: '0.1.0',
         title: '演示',
         description: '来自 meta.json 的描述。',
       },
@@ -172,7 +170,6 @@ test('package.json is the last meta fallback', async (t) => {
     JSON.stringify({
       name: '@uilo/kit-demo',
       repository: 'https://github.com/UiloOrg/kit-demo.git',
-      uilo: { since: '0.2.0' },
     }),
   );
   await writeFile(
@@ -467,7 +464,6 @@ const writeGallerySite = async (root, component) => {
       siteId: 'kit',
       sitePath: 'components/demo',
       category: { 'zh-CN': '基础', 'en-US': 'Basic' },
-      since: '0.1.0',
     },
   },
 };
@@ -555,7 +551,6 @@ test('cross-component exported type aliases link to their docs definition', asyn
     `export const meta = {
   name: 'UShared',
   category: 'basic',
-  since: '0.1.0',
   title: '共享',
   description: '共享类型。',
 } as const;
@@ -886,7 +881,6 @@ const writeExtra = async (root, member, content, source = '') => {
       name: '@uilo/kit-${name}',
       slug: 'kit-${name}',
       category: ${JSON.stringify(EXTRA_CATEGORY_LABELS[group] ?? group)},
-      since: '0.1.2',
     },
   },
 };
@@ -942,7 +936,7 @@ test('extras pages are generated from the content source with the component skel
   assert.match(en, /Base styles for Uilo\./);
   assert.match(
     en,
-    /<p class="component-meta">Foundations · Since 0\.1\.2 · <DocLink href="https:\/\/github\.com\/UiloOrg\/kit-style"/,
+    /<p class="component-meta">Foundations · <DocLink href="https:\/\/github\.com\/UiloOrg\/kit-style"/,
   );
   assert.match(en, /## Install\n\n```bash\npnpm add @uilo\/kit-style\n```/);
   assert.match(en, /## Usage/);
@@ -952,7 +946,7 @@ test('extras pages are generated from the content source with the component skel
   const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-style.md'), 'utf8');
   assert.match(zh, /^---\ntitle: "示例能力 @uilo\/kit-style"\n---/);
   assert.match(zh, /# 示例能力 @uilo\/kit-style/);
-  assert.match(zh, /基础能力 · 起始版本 0\.1\.2/);
+  assert.match(zh, /基础能力 · <DocLink href=/);
   assert.match(zh, /## 安装\n\n```bash\npnpm add @uilo\/kit-style\n```/);
   assert.match(zh, /## 内容/);
 });
@@ -1079,7 +1073,7 @@ test('overlay extra is grouped under functions', async (t) => {
   assert.ok(!links(sidebar['en-US'], 'Foundations').includes('/components/kit-overlay'));
 
   const zh = await readFile(join(docs, 'zh-CN', 'components', 'kit-overlay.md'), 'utf8');
-  assert.match(zh, /前端函数 · 起始版本 0\.1\.2/);
+  assert.match(zh, /前端函数 · <DocLink href=/);
 
   execFileSync('node', [generate, '--root', join(root, 'functions', 'overlay'), '--standalone']);
   assert.match(
@@ -1111,7 +1105,6 @@ test('extras without a content source fail with a clear error', async (t) => {
       name: '@uilo/kit-style',
       slug: 'kit-style',
       category: { 'zh-CN': '基础能力', 'en-US': 'Foundations' },
-      since: '0.1.2',
     },
   },
 };
@@ -1427,7 +1420,6 @@ const writeLibraryPackage = async (root, { bin, exportsField, files = {} } = {})
       siteId: 'kit',
       sitePath: 'components/kit-demo',
       category: { 'zh-CN': '工具', 'en-US': 'Tools' },
-      since: '0.2.0',
     },
   },
 };
@@ -1491,7 +1483,6 @@ export declare const chunkText: (input: string, options?: ChunkOptions) => strin
       siteId: 'kit',
       sitePath: 'components/kit-demo',
       category: { 'zh-CN': '工具', 'en-US': 'Tools' },
-      since: '0.2.0',
       input: { entry: 'src/index.mjs', types: ['src/index.d.mts'] },
     },
   },
@@ -1576,7 +1567,6 @@ const CLI_DEMO_CONFIG = `export default {
       siteId: 'kit',
       sitePath: 'cli/demo',
       category: { 'zh-CN': '命令行', 'en-US': 'CLI' },
-      since: '0.2.0',
     },
   },
 };
@@ -1832,7 +1822,6 @@ test('package input roles support custom files, globs, localized sources and out
     `export const meta = {
   name: 'UCustom',
   category: 'basic',
-  since: '0.2.0',
   i18n: {
     'zh-CN': { title: '自定义组件', description: '中文描述。' },
     'en-US': { title: 'Custom', description: 'English description.' },
@@ -2490,7 +2479,6 @@ test('site build writes deterministic llms index and full output and folds READM
       siteId: 'kit',
       sitePath: 'components/kit-style',
       category: 'foundations',
-      since: '0.1.2',
     },
   },
 };

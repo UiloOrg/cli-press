@@ -225,7 +225,6 @@ test('site config aggregates component packages with explicit kind', async (t) =
     `export const meta = {
   name: 'UDemo',
   category: 'basic',
-  since: '0.1.0',
   i18n: {
     'zh-CN': { title: '演示', description: '演示组件。' },
     'en-US': { title: 'Demo', description: 'Demo component.' },

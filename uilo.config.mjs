@@ -31,7 +31,6 @@ export default defineUiloConfig({
       siteId: 'cli',
       sitePath: 'cli/cli-press',
       category: { 'zh-CN': '文档工具链', 'en-US': 'Docs Toolchain' },
-      since: '0.3.5',
     },
   },
 });

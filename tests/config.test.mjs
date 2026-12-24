@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.mjs');
 const CONFIG_FILE = 'uilo.config.mjs';
 
-const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-docs-config-'));
+const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-press-config-'));
 
 const writePackage = async (root, extra = {}) => {
   await mkdir(join(root, 'src'), { recursive: true });

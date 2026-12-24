@@ -11,7 +11,7 @@ export default defineUiloConfig({
   },
   docs: {
     package: {
-      title: { 'zh-CN': '文档生成器', 'en-US': 'Docs Generator' },
+      title: { 'zh-CN': 'Uilo Press', 'en-US': 'Uilo Press' },
       summary: {
         'zh-CN':
           '从配置、TSDoc 与内容源生成组件、函数库、CLI 和指南文档，校验 README、模板与 i18n 缺失。',
@@ -25,11 +25,11 @@ export default defineUiloConfig({
           'Use to generate and validate component, library, CLI and guide docs for packages or sites, produce README files from config, and dispatch an external command to fill missing English i18n copy.',
       },
       kind: 'cli',
-      name: '@uilo/cli-docs',
-      slug: 'cli-docs',
+      name: '@uilo/cli-press',
+      slug: 'cli-press',
       readmeApi: 'collapsible',
       siteId: 'cli',
-      sitePath: 'cli/cli-docs',
+      sitePath: 'cli/cli-press',
       category: { 'zh-CN': '文档工具链', 'en-US': 'Docs Toolchain' },
       since: '0.3.5',
     },

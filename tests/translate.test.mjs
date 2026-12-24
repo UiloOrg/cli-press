@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.mjs');
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
-const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-docs-translate-'));
+const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-press-translate-'));
 
 const writeLibraryPackage = async (dir) => {
   await mkdir(join(dir, 'lib'), { recursive: true });

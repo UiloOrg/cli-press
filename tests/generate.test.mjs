@@ -56,7 +56,7 @@ export interface Slots {}
   );
 };
 
-const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-docs-'));
+const tempRoot = () => mkdtemp(join(tmpdir(), 'uilo-press-'));
 
 test('standalone README is self-contained and tracked by convention', async (t) => {
   const root = await tempRoot();

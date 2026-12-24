@@ -1,6 +1,6 @@
-# 文档生成器 @uilo/cli-docs
+# Uilo Press @uilo/cli-press
 
-[English](https://github.com/UiloOrg/cli-docs/blob/main/README.md) | 简体中文
+[English](https://github.com/UiloOrg/cli-press/blob/main/README.md) | 简体中文
 
 从配置、TSDoc 与内容源生成组件、函数库、CLI 和指南文档，校验 README、模板与 i18n 缺失。
 
@@ -8,13 +8,13 @@
 
 - 分类：文档工具链
 - 起始版本：0.3.5
-- 仓库：[UiloOrg/cli-docs](https://github.com/UiloOrg/cli-docs)
-- 文档：[uiloorg.github.io/cli/zh-CN/cli/cli-docs](https://uiloorg.github.io/cli/zh-CN/cli/cli-docs)
+- 仓库：[UiloOrg/cli-press](https://github.com/UiloOrg/cli-press)
+- 文档：[uiloorg.github.io/cli/zh-CN/cli/cli-press](https://uiloorg.github.io/cli/zh-CN/cli/cli-press)
 
 ## 安装
 
 ```bash
-pnpm add @uilo/cli-docs
+pnpm add @uilo/cli-press
 ```
 
 ## 何时使用与定位
@@ -22,14 +22,14 @@ pnpm add @uilo/cli-docs
 - **适合**：需要从真实源码/TSDoc 生成并按仓库结构聚合文档、同步 README 与 API、维护中英双语、并在 CI 拦截漏译/漏示例/模板错误时。
 - **不适合**：需要手写为主的在线文档协作平台、可交互组件工作台、仅生成 TypeScript API 站点（直接使用 TypeDoc）或只想选一个静态站点框架（直接使用 VitePress / Fumadocs / Docusaurus）。
 
-| 同类                              | 侧重点                              | 与 `@uilo/cli-docs` 的关系                                                                |
+| 同类                              | 侧重点                              | 与 `@uilo/cli-press` 的关系                                                               |
 | --------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
 | Storybook Autodocs                | 围绕 stories 的组件工作台与交互示例 | 不替代组件工作台；本工具从包源码、TSDoc 与 `content` 直接生成 README/页面并校验           |
 | TypeDoc                           | TypeScript 符号 API 文档            | 本工具同时覆盖 SFC 组件、库、CLI、指南、i18n 与站点产物；需要纯 TS API 站可直接用 TypeDoc |
 | VitePress / Fumadocs / Docusaurus | 静态文档站框架、主题与搜索          | 本工具生成内容、sidebar、manifest、缺失报告与 `llms.txt`，输出对接 VitePress 站点         |
 | Ruler / rulesync                  | 把规则分发到不同代理的原生目录      | 与本工具规则文档构建互补；本工具负责生成文档，不负责分发                                  |
 
-## 为什么使用 @uilo/cli-docs
+## 为什么使用 @uilo/cli-press
 
 一套工具覆盖「单包 README」与「聚合文档站」，让文档跟着源码和类型生成，而不是手写表格与人工对表：
 
@@ -42,15 +42,15 @@ pnpm add @uilo/cli-docs
 ## 快速开始
 
 ```bash
-pnpm add -D @uilo/cli-docs @uilo/config
+pnpm add -D @uilo/cli-press @uilo/config
 
 # 单包：生成 README，再做全量校验
-pnpm exec uilo-docs readme
-pnpm exec uilo-docs check --standalone --readmes
+pnpm exec uilo-press readme
+pnpm exec uilo-press check --standalone --readmes
 
 # 聚合站点：显式 build（也可省略 build）；--dry-run 只校验不写盘
-pnpm exec uilo-docs build
-pnpm exec uilo-docs build --dry-run
+pnpm exec uilo-press build
+pnpm exec uilo-press build --dry-run
 ```
 
 配置写在包或仓库根的 `uilo.config.*` 的 `docs` 字段中，类型由 [`DocsConfig`](https://uiloorg.github.io/cli/zh-CN/packages/config#type-DocsConfig) 定义：
@@ -148,7 +148,7 @@ export default defineUiloConfig({
 });
 ```
 
-运行 `pnpm exec uilo-docs build`（默认命令，可省略 `build`）生成站点页面、sidebar、manifest 与缺失报告；需要同时生成包级 README 时加 `--readmes` 或设置 `docs.site.readmes: true`。
+运行 `pnpm exec uilo-press build`（默认命令，可省略 `build`）生成站点页面、sidebar、manifest 与缺失报告；需要同时生成包级 README 时加 `--readmes` 或设置 `docs.site.readmes: true`。
 
 ## 配置方式
 
@@ -313,12 +313,12 @@ docs: {
 
 ## 命令与常用选项
 
-| 场景         | 命令                                   | 编程 API      | 范围与产物                                                                |
-| ------------ | -------------------------------------- | ------------- | ------------------------------------------------------------------------- |
-| 聚合站点     | `uilo-docs build`（省略 `build` 亦可） | `buildSite`   | 按 `docs.site` 写页面/sidebar/manifest/missing；`--readmes` 时写 README   |
-| 单包 README  | `uilo-docs readme`                     | `buildReadme` | 只处理 `--root` 当前包，忽略站点 `entries`，只写该包 README，不写站点页面 |
-| 校验         | `uilo-docs check`                      | `checkDocs`   | 校验条目/配置/缺失翻译/模板；不写盘；加 `--readmes` 同时校验已生成 README |
-| 翻译缺失文案 | `uilo-docs translate`                  | —             | 只补缺失英文字段，写回翻译 JSON，不改正文与 README                        |
+| 场景         | 命令                                    | 编程 API      | 范围与产物                                                                |
+| ------------ | --------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| 聚合站点     | `uilo-press build`（省略 `build` 亦可） | `buildSite`   | 按 `docs.site` 写页面/sidebar/manifest/missing；`--readmes` 时写 README   |
+| 单包 README  | `uilo-press readme`                     | `buildReadme` | 只处理 `--root` 当前包，忽略站点 `entries`，只写该包 README，不写站点页面 |
+| 校验         | `uilo-press check`                      | `checkDocs`   | 校验条目/配置/缺失翻译/模板；不写盘；加 `--readmes` 同时校验已生成 README |
+| 翻译缺失文案 | `uilo-press translate`                  | —             | 只补缺失英文字段，写回翻译 JSON，不改正文与 README                        |
 
 - 别名：`build`/`b`、`readme`/`r`、`check`/`c`、`translate`/`t`。每个命令只接受自身选项；参数可写在命令前或后，默认命令为 `build`。
 - 通用选项：`--root <dir>` 指向仓库或当前包根目录（默认当前目录）；`--docs <dir>` 覆盖站点/文档根目录（`docs.site.output.root` 与翻译缺失报告基准），不改变 README 路径；`--lang <locale>` 只控制 CLI 消息语言（文档始终生成 `en-US` 与 `zh-CN`）；`--json` 让每条日志（含错误）输出一行 JSON：`level` / `code` / `message` / `data`。
@@ -326,8 +326,8 @@ docs: {
 - `readme` 选项：`--component <name>` 限定单个组件，`--meta <file>` 指定元数据，`--only <a,b>` 过滤条目，`--template` 覆盖 README 模板，`--dry-run` 只校验不写盘；不会生成站点页面。
 - `check` 选项：`--readmes` 额外检查语言切换与跨站链接；`--standalone` 强制只校验根目录当前包；`--component` / `--meta` / `--only` 限定范围；`--template` / `--page-template` 校验模板渲染。
 - `translate` 选项：`--docs` 定位缺失报告、`--only` 过滤条目；它只写回翻译 JSON，不修改正文与 README。
-- 聚合站点要同时产出每个条目的 README，使用 `uilo-docs build --readmes` 或配置 `docs.site.readmes: true`；不要在仓库根用 `readme` 代替站点构建。
-- 兼容旧写法：裸 `uilo-docs --standalone` 与 `readme --standalone` 仍按单包 README 执行；`--with-readmes` / `-w` 仍等价于 `build --readmes`；`--component` 仅用于 `readme` / `check`，站点局部更新用 `--only`。
+- 聚合站点要同时产出每个条目的 README，使用 `uilo-press build --readmes` 或配置 `docs.site.readmes: true`；不要在仓库根用 `readme` 代替站点构建。
+- 兼容旧写法：裸 `uilo-press --standalone` 与 `readme --standalone` 仍按单包 README 执行；`--with-readmes` / `-w` 仍等价于 `build --readmes`；`--component` 仅用于 `readme` / `check`，站点局部更新用 `--only`。
 
 ## EJS 模板
 
@@ -364,7 +364,7 @@ docs: {
 
 ## 翻译
 
-`uilo-docs translate` 只补齐 i18n / CLI 元数据中的缺失英文，不改写 `content/en-US.md` 正文，也不重新生成 README：
+`uilo-press translate` 只补齐 i18n / CLI 元数据中的缺失英文，不改写 `content/en-US.md` 正文，也不重新生成 README：
 
 - 读取 `docs.site.output.missing`（非站点模式默认 `docs/i18n-missing.json`），缺失条目包含实际包目录。
 - 设置 `UILO_DOC_TRANSLATOR` 为可执行命令；stdin 接收 JSON：
@@ -398,7 +398,7 @@ process.stdout.write(JSON.stringify({ translations }));
 ```
 
 ```bash
-UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate
+UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-press translate
 ```
 
 ## 插件
@@ -425,10 +425,10 @@ export default defineUiloConfig({
 });
 ```
 
-插件只消费 `ctx.entries` 与显式 options，禁止自行扫描 sources；核心不依赖任何业务域包。插件上下文 [`DocsPluginContext`](https://uiloorg.github.io/cli/zh-CN/cli/cli-docs#type-DocsPluginContext) 的页面与文件统一由核心写盘：`writePage` / `emitFile` 追加到 `docs.site.output.pages`，`addSidebar` 合并进 `docs.site.output.sidebar`，`addNav` 写入 `docs.site.output.nav`（存在条目时生成，由站点导航配置合并），`diagnostics` 参与 `check` 失败判定。最小自定义插件：
+插件只消费 `ctx.entries` 与显式 options，禁止自行扫描 sources；核心不依赖任何业务域包。插件上下文 [`DocsPluginContext`](https://uiloorg.github.io/cli/zh-CN/cli/cli-press#type-DocsPluginContext) 的页面与文件统一由核心写盘：`writePage` / `emitFile` 追加到 `docs.site.output.pages`，`addSidebar` 合并进 `docs.site.output.sidebar`，`addNav` 写入 `docs.site.output.nav`（存在条目时生成，由站点导航配置合并），`diagnostics` 参与 `check` 失败判定。最小自定义插件：
 
 ```ts
-import { definePlugin } from '@uilo/cli-docs';
+import { definePlugin } from '@uilo/cli-press';
 
 export const examplePlugin = definePlugin({
   name: 'examples',
@@ -455,15 +455,15 @@ export const examplePlugin = definePlugin({
 
 ```bash
 # 生成并校验（真实构建，会写盘）
-pnpm exec uilo-docs build --readmes
-pnpm exec uilo-docs check --readmes
+pnpm exec uilo-press build --readmes
+pnpm exec uilo-press check --readmes
 
 # 只读预检（不写盘），适合 PR 或发布前
-pnpm exec uilo-docs check --readmes
-pnpm exec uilo-docs build --dry-run
+pnpm exec uilo-press check --readmes
+pnpm exec uilo-press build --dry-run
 
 # 单包
-pnpm exec uilo-docs check --standalone --readmes
+pnpm exec uilo-press check --standalone --readmes
 ```
 
 `check` 失败时退出码为 `1`；`--json` 下每行日志（含错误）输出为可解析 JSON。生成的站点还会写出 `public/llms.txt` 与 `public/llms-full.txt`，供代理快速发现文档入口。
@@ -474,25 +474,25 @@ pnpm exec uilo-docs check --standalone --readmes
 - 生成只清理上一次 `manifest` 记录的生成页面，不递归删除路由目录；手写页面与 `--only` 下其他生成页面不会被误删。
 - `check` 默认校验 kind、`content` 成对、示例英文、slug 唯一、sitePath 与 routes、i18n 缺失、模板渲染及配置路径/glob；`--readmes` 额外检查语言切换与跨站链接；内容检查会拒绝重复拼接的标题（如 `### Foo### Foo`）和已废弃的旧共享规则入口路径引用。
 - README 中的站内链接按 `siteId` 转为文档站绝对 URL；站点页面保持 base 相对路径。
-- 生成物禁止手改；所有 README 必须由 [`uilo-docs readme`](#readme) 或站点生成（`build --readmes` / `docs.site.readmes`）产出。
+- 生成物禁止手改；所有 README 必须由 [`uilo-press readme`](#readme) 或站点生成（`build --readmes` / `docs.site.readmes`）产出。
 - CLI 成功退出码为 `0`；配置、校验、生成或翻译命令失败时退出码为 `1`，错误写入 stderr（`--json` 时为一行 JSON 错误）。
 
 ## 编程 API
 
-包根（`@uilo/cli-docs`）只导出稳定入口；内部解析/配置函数不属于公共 API：
+包根（`@uilo/cli-press`）只导出稳定入口；内部解析/配置函数不属于公共 API：
 
 ```ts
-import { buildReadme, buildSite, checkDocs, definePlugin } from '@uilo/cli-docs';
+import { buildReadme, buildSite, checkDocs, definePlugin } from '@uilo/cli-press';
 
 const result = await buildReadme({ root: '/path/to/package' });
 // { command: 'readme', entries: 1, outputDir: '...', siteId?: '...', readmes: ['README...'] }
 ```
 
-- `buildSite(options?)`：按 `docs.site` 构建站点；选项对应 [`DocsBuildOptions`](https://uiloorg.github.io/cli/zh-CN/cli/cli-docs#type-DocsBuildOptions)（如 `withReadmes`、`only`、`dryRun`、`docs`）。
+- `buildSite(options?)`：按 `docs.site` 构建站点；选项对应 [`DocsBuildOptions`](https://uiloorg.github.io/cli/zh-CN/cli/cli-press#type-DocsBuildOptions)（如 `withReadmes`、`only`、`dryRun`、`docs`）。
 - `buildReadme(options?)`：在当前根目录包上生成 README（强制单包模式），不生成站点页面。
-- `checkDocs(options?)`：执行与 `uilo-docs check` 相同的只读校验，`checkReadmes: true` 同时校验 README；失败时抛出错误。
-- 三者都返回 [`DocsBuildResult`](https://uiloorg.github.io/cli/zh-CN/cli/cli-docs#type-DocsBuildResult)：`command`、`entries`、`outputDir`、`siteId?`、`readmes`（本次写入的 README 绝对路径）。
-- `definePlugin(plugin)`：返回同一插件对象并保留类型推断；插件钩子上下文类型为 [`DocsPluginContext`](https://uiloorg.github.io/cli/zh-CN/cli/cli-docs#type-DocsPluginContext)，`ctx: unknown` 不再出现。
+- `checkDocs(options?)`：执行与 `uilo-press check` 相同的只读校验，`checkReadmes: true` 同时校验 README；失败时抛出错误。
+- 三者都返回 [`DocsBuildResult`](https://uiloorg.github.io/cli/zh-CN/cli/cli-press#type-DocsBuildResult)：`command`、`entries`、`outputDir`、`siteId?`、`readmes`（本次写入的 README 绝对路径）。
+- `definePlugin(plugin)`：返回同一插件对象并保留类型推断；插件钩子上下文类型为 [`DocsPluginContext`](https://uiloorg.github.io/cli/zh-CN/cli/cli-press#type-DocsPluginContext)，`ctx: unknown` 不再出现。
 
 完整函数签名、字段说明与插件上下文类型见文末 API 参考。
 
@@ -512,17 +512,17 @@ const result = await buildReadme({ root: '/path/to/package' });
 
 ## 命令
 
-### `uilo-docs`
+### `uilo-press`
 
-Uilo 文档生成与 i18n 补齐
+Uilo Press 文档构建、校验与翻译
 
-**用法**：`uilo-docs [command] [options]`
+**用法**：`uilo-press [command] [options]`
 
 ### `build`
 
 构建站点文档
 
-**用法**：`uilo-docs build [options]`
+**用法**：`uilo-press build [options]`
 
 **简称**：`b`
 
@@ -542,7 +542,7 @@ Uilo 文档生成与 i18n 补齐
 
 生成当前包的 README
 
-**用法**：`uilo-docs readme [options]`
+**用法**：`uilo-press readme [options]`
 
 **简称**：`r`
 
@@ -561,7 +561,7 @@ Uilo 文档生成与 i18n 补齐
 
 校验配置、内容与生成物
 
-**用法**：`uilo-docs check [options]`
+**用法**：`uilo-press check [options]`
 
 **简称**：`c`
 
@@ -583,7 +583,7 @@ Uilo 文档生成与 i18n 补齐
 
 增量翻译缺失文案
 
-**用法**：`uilo-docs translate [options]`
+**用法**：`uilo-press translate [options]`
 
 **简称**：`t`
 

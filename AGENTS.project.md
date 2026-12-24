@@ -1,4 +1,4 @@
-# @uilo/cli-docs — 子项目规则
+# @uilo/cli-press — 子项目规则
 
 > 共用规则与加载顺序：`docs/agents/AGENTS.md`；独立规则：`docs/agents.project/`。
 
@@ -11,7 +11,7 @@
 ## 强制
 
 - 生成物禁止手改；中文元数据/API/i18n 为源，英文翻译合并到 `docs.package.input.i18n` 的默认语言目标（默认 `src/i18n/en-US.json`），正文仍需提供中英 `content` 文件；`translate` 仅调度外部命令补缺失 key，不翻译正文或 README。
-- 所有 README 必须由 `uilo-docs readme` 或站点生成（`uilo-docs build --readmes` / `docs.site.readmes`）产出，禁止手写；缺失报告与 i18n 路径遵循 `docs.site.output.missing` / `docs.package.input.i18n`。
+- 所有 README 必须由 `uilo-press readme` 或站点生成（`uilo-press build --readmes` / `docs.site.readmes`）产出，禁止手写；缺失报告与 i18n 路径遵循 `docs.site.output.missing` / `docs.package.input.i18n`。
 - 修改解析逻辑必须同步补测试，并验证组件 standalone、配置聚合、CLI 命令、模板与自定义输入输出路径。
 
 ## 规则加载（必读）

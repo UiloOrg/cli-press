@@ -1,7 +1,7 @@
 {
   "cli": {
     "docs": {
-      "commandDescription": "Uilo documentation generator and i18n filling",
+      "commandDescription": "Uilo Press documentation build, validation and translation",
       "command": {
         "build": "Build site documentation",
         "readme": "Generate README for the current package",

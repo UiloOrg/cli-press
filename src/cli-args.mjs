@@ -47,7 +47,7 @@ const findCommand = (argv) => {
 };
 
 /**
- * 归一化 docs CLI 参数：命令前置、默认命令注入与旧参数兼容。
+ * 归一化 Uilo Press CLI 参数：命令前置、默认命令注入与旧参数兼容。
  * @param {string[]} argv 原始命令行参数
  * @returns {string[]} 可直接交给 Commander 的参数
  */

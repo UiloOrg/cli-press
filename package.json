@@ -1,10 +1,10 @@
 {
-  "name": "@uilo/cli-docs",
+  "name": "@uilo/cli-press",
   "version": "0.5.1",
-  "description": "Uilo 组件文档生成与翻译",
+  "description": "Uilo Press — 文档构建与翻译 CLI",
   "type": "module",
   "bin": {
-    "uilo-docs": "./src/cli.mjs"
+    "uilo-press": "./src/cli.mjs"
   },
   "exports": {
     ".": {
@@ -22,14 +22,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
-    "test:rules": "uilo-rules check",
+    "test:rules": "uilo-agents-md check",
     "prepare": "simple-git-hooks",
     "release": "uilo-release"
   },
   "dependencies": {
     "typescript": "^5.7.2",
     "@uilo/config": "^0.2.19",
-    "@uilo/cli-rules": "^0.3.0",
+    "@uilo/cli-agents-md": "^0.4.3",
     "ejs": "^3.1.10",
     "@uilo/cli-i18n": "^0.1.0"
   },
@@ -47,11 +47,11 @@
   "prettier": "@uilo/config/prettier",
   "repository": {
     "type": "git",
-    "url": "https://github.com/UiloOrg/cli-docs.git"
+    "url": "https://github.com/UiloOrg/cli-press.git"
   },
-  "homepage": "https://uiloorg.github.io/cli/cli/cli-docs",
+  "homepage": "https://uiloorg.github.io/cli/cli/cli-press",
   "bugs": {
-    "url": "https://github.com/UiloOrg/cli-docs/issues"
+    "url": "https://github.com/UiloOrg/cli-press/issues"
   },
   "license": "UNLICENSED",
   "keywords": [
@@ -60,7 +60,9 @@
     "documentation",
     "readme",
     "vitepress",
-    "tsdoc"
+    "tsdoc",
+    "press",
+    "translation"
   ],
   "publishConfig": {
     "access": "restricted"

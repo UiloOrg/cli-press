@@ -3435,7 +3435,7 @@ const writeManifest = async (entries) => {
   }
   const manifest = {
     version: 1,
-    generator: '@uilo/cli-docs',
+    generator: '@uilo/cli-press',
     siteId,
     locales: LOCALES,
     entries: entries.map((entry) => ({

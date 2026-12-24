@@ -1,7 +1,7 @@
 {
   "cli": {
     "docs": {
-      "commandDescription": "Uilo 文档生成与 i18n 补齐",
+      "commandDescription": "Uilo Press 文档构建、校验与翻译",
       "command": {
         "build": "构建站点文档",
         "readme": "生成当前包的 README",

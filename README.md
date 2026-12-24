@@ -1,6 +1,6 @@
-# Docs Generator @uilo/cli-docs
+# Uilo Press @uilo/cli-press
 
-English | [简体中文](https://github.com/UiloOrg/cli-docs/blob/main/README.zh-CN.md)
+English | [简体中文](https://github.com/UiloOrg/cli-press/blob/main/README.zh-CN.md)
 
 Generates component, library, CLI and guide docs from config, TSDoc and content sources, validating READMEs, templates and missing i18n.
 
@@ -8,13 +8,13 @@ Generates component, library, CLI and guide docs from config, TSDoc and content 
 
 - Category: Docs Toolchain
 - Since: 0.3.5
-- Repository: [UiloOrg/cli-docs](https://github.com/UiloOrg/cli-docs)
-- Documentation: [uiloorg.github.io/cli/cli/cli-docs](https://uiloorg.github.io/cli/cli/cli-docs)
+- Repository: [UiloOrg/cli-press](https://github.com/UiloOrg/cli-press)
+- Documentation: [uiloorg.github.io/cli/cli/cli-press](https://uiloorg.github.io/cli/cli/cli-press)
 
 ## Install
 
 ```bash
-pnpm add @uilo/cli-docs
+pnpm add @uilo/cli-press
 ```
 
 ## When to use and how it compares
@@ -22,14 +22,14 @@ pnpm add @uilo/cli-docs
 - **Use when** docs must be generated from real source/TSDoc, aggregated across a repository layout, kept in sync with README and API tables, maintained in Chinese and English, and gated in CI for missing translations/examples/template errors.
 - **Do not use when** you need a hand-written collaborative docs platform, an interactive component workbench, a TypeScript-only API site (use TypeDoc directly), or just a static site framework (use VitePress / Fumadocs / Docusaurus directly).
 
-| Alternative                       | Focus                                              | Relationship to `@uilo/cli-docs`                                                                                             |
+| Alternative                       | Focus                                              | Relationship to `@uilo/cli-press`                                                                                            |
 | --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Storybook Autodocs                | Story-driven component workbench and live examples | Does not replace the workbench; this tool generates README/pages from package source, TSDoc and `content` and validates them |
 | TypeDoc                           | TypeScript symbol API docs                         | This tool also covers SFC components, libraries, CLIs, guides, i18n and site artifacts; use TypeDoc for pure TS API sites    |
 | VitePress / Fumadocs / Docusaurus | Static docs frameworks, themes and search          | This tool generates content, sidebar, manifest, missing reports and `llms.txt` for VitePress sites                           |
 | Ruler / rulesync                  | Distribute rules into tool-native directories      | Complements rule-document building; this tool generates documentation and does not distribute it                             |
 
-## Why use @uilo/cli-docs
+## Why use @uilo/cli-press
 
 One tool covers both package READMEs and aggregated documentation sites, so docs follow source code and types instead of hand-written tables:
 
@@ -42,15 +42,15 @@ One tool covers both package READMEs and aggregated documentation sites, so docs
 ## Quick start
 
 ```bash
-pnpm add -D @uilo/cli-docs @uilo/config
+pnpm add -D @uilo/cli-press @uilo/config
 
 # Single package: generate READMEs, then validate everything
-pnpm exec uilo-docs readme
-pnpm exec uilo-docs check --standalone --readmes
+pnpm exec uilo-press readme
+pnpm exec uilo-press check --standalone --readmes
 
 # Aggregated site: explicit build (or omit build); --dry-run validates without writing
-pnpm exec uilo-docs build
-pnpm exec uilo-docs build --dry-run
+pnpm exec uilo-press build
+pnpm exec uilo-press build --dry-run
 ```
 
 Put configuration under `docs` in `uilo.config.*` at the package or repository root. Its type is [`DocsConfig`](https://uiloorg.github.io/cli/packages/config#type-DocsConfig):
@@ -148,7 +148,7 @@ export default defineUiloConfig({
 });
 ```
 
-Run `pnpm exec uilo-docs build` (the default command, so `build` may be omitted) to generate site pages, the sidebar, manifest and missing report. Add `--readmes` or set `docs.site.readmes: true` to also write per-package READMEs.
+Run `pnpm exec uilo-press build` (the default command, so `build` may be omitted) to generate site pages, the sidebar, manifest and missing report. Add `--readmes` or set `docs.site.readmes: true` to also write per-package READMEs.
 
 ## Configuration
 
@@ -313,12 +313,12 @@ docs: {
 
 ## Commands and common options
 
-| Scenario        | Command                                    | Programmatic API | Scope and outputs                                                                                              |
-| --------------- | ------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| Aggregated site | `uilo-docs build` (`build` can be omitted) | `buildSite`      | Writes pages/sidebar/manifest/missing from `docs.site`; writes READMEs with `--readmes` or `docs.site.readmes` |
-| Package README  | `uilo-docs readme`                         | `buildReadme`    | Only the current package at `--root`; ignores site `entries`; writes README files only, never site pages       |
-| Validation      | `uilo-docs check`                          | `checkDocs`      | Validates entries/config/missing translations/templates without writing; `--readmes` also validates READMEs    |
-| Missing copy    | `uilo-docs translate`                      | —                | Fills missing English fields in translation JSON only; never rewrites prose or README files                    |
+| Scenario        | Command                                     | Programmatic API | Scope and outputs                                                                                              |
+| --------------- | ------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| Aggregated site | `uilo-press build` (`build` can be omitted) | `buildSite`      | Writes pages/sidebar/manifest/missing from `docs.site`; writes READMEs with `--readmes` or `docs.site.readmes` |
+| Package README  | `uilo-press readme`                         | `buildReadme`    | Only the current package at `--root`; ignores site `entries`; writes README files only, never site pages       |
+| Validation      | `uilo-press check`                          | `checkDocs`      | Validates entries/config/missing translations/templates without writing; `--readmes` also validates READMEs    |
+| Missing copy    | `uilo-press translate`                      | —                | Fills missing English fields in translation JSON only; never rewrites prose or README files                    |
 
 - Aliases: `build`/`b`, `readme`/`r`, `check`/`c`, `translate`/`t`. Each command accepts only its own options; options may appear before or after the command, and `build` is the default command.
 - Common options: `--root <dir>` is the repository or package root (default current directory); `--docs <dir>` overrides the site/documentation root (`docs.site.output.root` and the missing-report base) without changing README paths; `--lang <locale>` only controls CLI messages (docs always generate `en-US` and `zh-CN`); `--json` emits one JSON line per log (including errors): `level` / `code` / `message` / `data`.
@@ -326,8 +326,8 @@ docs: {
 - `readme` options: `--component <name>` limits to one component, `--meta <file>` sets metadata, `--only <a,b>` filters entries, `--template` overrides the README template; `--dry-run` validates without writing. It never generates site pages.
 - `check` options: `--readmes` additionally checks language switches and cross-site links; `--standalone` validates only the package at root; `--component` / `--meta` / `--only` narrow scope; `--template` / `--page-template` validate template rendering.
 - `translate` options: `--docs` locates the missing report and `--only` filters entries; it only writes translation JSON and never changes prose or README files.
-- To also generate READMEs for every entry during site builds, use `uilo-docs build --readmes` or configure `docs.site.readmes: true`; do not run `readme` at the repository root as a substitute for site generation.
-- Legacy forms still work: bare `uilo-docs --standalone` and `readme --standalone` run single-package README generation; `--with-readmes` / `-w` still alias `build --readmes`; `--component` is only for `readme` / `check`, and partial site updates use `--only`.
+- To also generate READMEs for every entry during site builds, use `uilo-press build --readmes` or configure `docs.site.readmes: true`; do not run `readme` at the repository root as a substitute for site generation.
+- Legacy forms still work: bare `uilo-press --standalone` and `readme --standalone` run single-package README generation; `--with-readmes` / `-w` still alias `build --readmes`; `--component` is only for `readme` / `check`, and partial site updates use `--only`.
 
 ## EJS templates
 
@@ -364,7 +364,7 @@ Site-level templates are configured through `docs.site.templates` (paths relativ
 
 ## Translation
 
-`uilo-docs translate` only fills missing English i18n / CLI metadata; it never rewrites `content/en-US.md` or regenerates README files:
+`uilo-press translate` only fills missing English i18n / CLI metadata; it never rewrites `content/en-US.md` or regenerates README files:
 
 - Reads `docs.site.output.missing` (defaults to `docs/i18n-missing.json` without a site); entries include the actual package directory.
 - Set `UILO_DOC_TRANSLATOR` to an executable command; stdin receives JSON:
@@ -398,7 +398,7 @@ process.stdout.write(JSON.stringify({ translations }));
 ```
 
 ```bash
-UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-docs translate
+UILO_DOC_TRANSLATOR='node scripts/translate.mjs' pnpm exec uilo-press translate
 ```
 
 ## Plugins
@@ -425,10 +425,10 @@ export default defineUiloConfig({
 });
 ```
 
-Plugins consume only `ctx.entries` and explicit options and never scan sources themselves; the core does not depend on business packages. The plugin context [`DocsPluginContext`](https://uiloorg.github.io/cli/cli/cli-docs#type-DocsPluginContext) routes all output through the core writer: `writePage` / `emitFile` append under `docs.site.output.pages`, `addSidebar` merges into `docs.site.output.sidebar`, `addNav` writes `docs.site.output.nav` (emitted when items exist, for site navigation config to merge), and `diagnostics` participate in `check` failures. Minimal custom plugin:
+Plugins consume only `ctx.entries` and explicit options and never scan sources themselves; the core does not depend on business packages. The plugin context [`DocsPluginContext`](https://uiloorg.github.io/cli/cli/cli-press#type-DocsPluginContext) routes all output through the core writer: `writePage` / `emitFile` append under `docs.site.output.pages`, `addSidebar` merges into `docs.site.output.sidebar`, `addNav` writes `docs.site.output.nav` (emitted when items exist, for site navigation config to merge), and `diagnostics` participate in `check` failures. Minimal custom plugin:
 
 ```ts
-import { definePlugin } from '@uilo/cli-docs';
+import { definePlugin } from '@uilo/cli-press';
 
 export const examplePlugin = definePlugin({
   name: 'examples',
@@ -455,15 +455,15 @@ Hooks run by `order`, then `name`: `beforeCollect` → collect `entries` → `af
 
 ```bash
 # Build and validate (real build, writes files)
-pnpm exec uilo-docs build --readmes
-pnpm exec uilo-docs check --readmes
+pnpm exec uilo-press build --readmes
+pnpm exec uilo-press check --readmes
 
 # Read-only preflight (no writes) for PRs or release gates
-pnpm exec uilo-docs check --readmes
-pnpm exec uilo-docs build --dry-run
+pnpm exec uilo-press check --readmes
+pnpm exec uilo-press build --dry-run
 
 # Single package
-pnpm exec uilo-docs check --standalone --readmes
+pnpm exec uilo-press check --standalone --readmes
 ```
 
 `check` exits `1` on failure; with `--json` every log line (including errors) is parseable JSON. Site builds also write `public/llms.txt` and `public/llms-full.txt` so agents can discover documentation entry points quickly.
@@ -474,25 +474,25 @@ pnpm exec uilo-docs check --standalone --readmes
 - Generation only removes pages recorded in the previous `manifest`; it never recursively deletes route directories, preserving hand-written files and other generated pages under `--only`.
 - `check` validates kinds, paired `content`, English examples, unique slugs, sitePath vs routes, missing i18n, template rendering and configured path/glob resolution; `--readmes` also checks language switches and cross-site links; content checks reject concatenated duplicate headings (such as `### Foo### Foo`) and references to the removed legacy shared-rule entry path.
 - README links inside the site become absolute docs URLs based on `siteId`; site pages keep base-relative paths.
-- Generated files must not be edited; every README comes from [`uilo-docs readme`](#readme) or site generation (`build --readmes` / `docs.site.readmes`).
+- Generated files must not be edited; every README comes from [`uilo-press readme`](#readme) or site generation (`build --readmes` / `docs.site.readmes`).
 - CLI exits `0` on success and `1` on config, validation, generation or translator command failures; errors go to stderr (one JSON error line with `--json`).
 
 ## Programmatic API
 
-The `@uilo/cli-docs` package root exports only stable entry points; internal parser/configuration helpers are not public API:
+The `@uilo/cli-press` package root exports only stable entry points; internal parser/configuration helpers are not public API:
 
 ```ts
-import { buildReadme, buildSite, checkDocs, definePlugin } from '@uilo/cli-docs';
+import { buildReadme, buildSite, checkDocs, definePlugin } from '@uilo/cli-press';
 
 const result = await buildReadme({ root: '/path/to/package' });
 // { command: 'readme', entries: 1, outputDir: '...', siteId?: '...', readmes: ['README...'] }
 ```
 
-- `buildSite(options?)`: builds the site from `docs.site`; options match [`DocsBuildOptions`](https://uiloorg.github.io/cli/cli/cli-docs#type-DocsBuildOptions) (`withReadmes`, `only`, `dryRun`, `docs`, etc.).
+- `buildSite(options?)`: builds the site from `docs.site`; options match [`DocsBuildOptions`](https://uiloorg.github.io/cli/cli/cli-press#type-DocsBuildOptions) (`withReadmes`, `only`, `dryRun`, `docs`, etc.).
 - `buildReadme(options?)`: generates README files for the package at root (forces standalone mode) without site pages.
-- `checkDocs(options?)`: runs the same read-only validation as `uilo-docs check`; `checkReadmes: true` also validates READMEs; throws on failure.
-- All three return [`DocsBuildResult`](https://uiloorg.github.io/cli/cli/cli-docs#type-DocsBuildResult): `command`, `entries`, `outputDir`, `siteId?`, and `readmes` (absolute paths written by this run).
-- `definePlugin(plugin)`: returns the same plugin object while preserving inference; hook context is typed as [`DocsPluginContext`](https://uiloorg.github.io/cli/cli/cli-docs#type-DocsPluginContext), with no `ctx: unknown`.
+- `checkDocs(options?)`: runs the same read-only validation as `uilo-press check`; `checkReadmes: true` also validates READMEs; throws on failure.
+- All three return [`DocsBuildResult`](https://uiloorg.github.io/cli/cli/cli-press#type-DocsBuildResult): `command`, `entries`, `outputDir`, `siteId?`, and `readmes` (absolute paths written by this run).
+- `definePlugin(plugin)`: returns the same plugin object while preserving inference; hook context is typed as [`DocsPluginContext`](https://uiloorg.github.io/cli/cli/cli-press#type-DocsPluginContext), with no `ctx: unknown`.
 
 See the generated API reference at the end of this page for full signatures, field descriptions and plugin context types.
 
@@ -512,17 +512,17 @@ See the generated API reference at the end of this page for full signatures, fie
 
 ## Commands
 
-### `uilo-docs`
+### `uilo-press`
 
-Uilo documentation generator and i18n filling
+Uilo Press documentation build, validation and translation
 
-**Usage**: `uilo-docs [command] [options]`
+**Usage**: `uilo-press [command] [options]`
 
 ### `build`
 
 Build site documentation
 
-**Usage**: `uilo-docs build [options]`
+**Usage**: `uilo-press build [options]`
 
 **Aliases**: `b`
 
@@ -542,7 +542,7 @@ Build site documentation
 
 Generate README for the current package
 
-**Usage**: `uilo-docs readme [options]`
+**Usage**: `uilo-press readme [options]`
 
 **Aliases**: `r`
 
@@ -561,7 +561,7 @@ Generate README for the current package
 
 Validate configuration, content and generated output
 
-**Usage**: `uilo-docs check [options]`
+**Usage**: `uilo-press check [options]`
 
 **Aliases**: `c`
 
@@ -583,7 +583,7 @@ Validate configuration, content and generated output
 
 Translate only missing entries
 
-**Usage**: `uilo-docs translate [options]`
+**Usage**: `uilo-press translate [options]`
 
 **Aliases**: `t`
 

@@ -16,7 +16,7 @@ const t = (key, params) => i18n.format(key, params);
 const program = new Command();
 
 program
-  .name('uilo-docs')
+  .name('uilo-press')
   .description(t('cli.docs.commandDescription'))
   .usage('[command] [options]')
   .version(pkg.version)
@@ -125,4 +125,4 @@ program
     }),
   );
 
-await program.parseAsync(['node', 'uilo-docs', ...normalizeCliArgv(argv)]);
+await program.parseAsync(['node', 'uilo-press', ...normalizeCliArgv(argv)]);

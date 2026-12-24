@@ -5,7 +5,7 @@
 - **Use when** docs must be generated from real source/TSDoc, aggregated across a repository layout, kept in sync with README and API tables, maintained in Chinese and English, and gated in CI for missing translations/examples/template errors.
 - **Do not use when** you need a hand-written collaborative docs platform, an interactive component workbench, a TypeScript-only API site (use TypeDoc directly), or just a static site framework (use VitePress / Fumadocs / Docusaurus directly).
 
-| Alternative                       | Focus                                              | Relationship to `@uilo/cli-press`                                                                                             |
+| Alternative                       | Focus                                              | Relationship to `@uilo/cli-press`                                                                                            |
 | --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Storybook Autodocs                | Story-driven component workbench and live examples | Does not replace the workbench; this tool generates README/pages from package source, TSDoc and `content` and validates them |
 | TypeDoc                           | TypeScript symbol API docs                         | This tool also covers SFC components, libraries, CLIs, guides, i18n and site artifacts; use TypeDoc for pure TS API sites    |
@@ -248,6 +248,7 @@ docs: {
 - `docs.site.readmes: true` is equivalent to `--readmes` for site builds.
 - Relative output paths resolve against `output.root` and support `{root}` placeholders; example and theme imports in pages are computed relative to the real output location.
 - `docs.site.nav` is appended per locale to `output.nav` (plugin `addNav` items follow it); `docs.site.sidebar` recursively merges into `output.sidebar` (arrays append, objects merge).
+- `docs.site.llms.sections` adds localized link groups (for example agent entry points) to the top of `llms.txt` and `llms-full.txt` per locale; a `url` starting with `/` resolves to an absolute site URL for the current locale, other URLs are kept as-is.
 - `docs.site.templates.overview` / `theme` override the EJS templates for overview and theme pages; paths are relative to the repository root, see [EJS templates](#ejs-templates).
 - Site generation checks slug uniqueness and aborts with the conflicting entries. See [`DocsSiteConfig`](/packages/config#type-DocsSiteConfig) for `siteId`, `routes`, `categories`, `overview`, `areas`, `plugins` and other fields.
 
@@ -296,8 +297,8 @@ docs: {
 
 ## Commands and common options
 
-| Scenario        | Command                                    | Programmatic API | Scope and outputs                                                                                              |
-| --------------- | ------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| Scenario        | Command                                     | Programmatic API | Scope and outputs                                                                                              |
+| --------------- | ------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
 | Aggregated site | `uilo-press build` (`build` can be omitted) | `buildSite`      | Writes pages/sidebar/manifest/missing from `docs.site`; writes READMEs with `--readmes` or `docs.site.readmes` |
 | Package README  | `uilo-press readme`                         | `buildReadme`    | Only the current package at `--root`; ignores site `entries`; writes README files only, never site pages       |
 | Validation      | `uilo-press check`                          | `checkDocs`      | Validates entries/config/missing translations/templates without writing; `--readmes` also validates READMEs    |

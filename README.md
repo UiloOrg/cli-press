@@ -265,6 +265,7 @@ docs: {
 - `docs.site.readmes: true` is equivalent to `--readmes` for site builds.
 - Relative output paths resolve against `output.root` and support `{root}` placeholders; example and theme imports in pages are computed relative to the real output location.
 - `docs.site.nav` is appended per locale to `output.nav` (plugin `addNav` items follow it); `docs.site.sidebar` recursively merges into `output.sidebar` (arrays append, objects merge).
+- `docs.site.llms.sections` adds localized link groups (for example agent entry points) to the top of `llms.txt` and `llms-full.txt` per locale; a `url` starting with `/` resolves to an absolute site URL for the current locale, other URLs are kept as-is.
 - `docs.site.templates.overview` / `theme` override the EJS templates for overview and theme pages; paths are relative to the repository root, see [EJS templates](#ejs-templates).
 - Site generation checks slug uniqueness and aborts with the conflicting entries. See [`DocsSiteConfig`](https://uiloorg.github.io/cli/packages/config#type-DocsSiteConfig) for `siteId`, `routes`, `categories`, `overview`, `areas`, `plugins` and other fields.
 

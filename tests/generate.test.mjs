@@ -2529,6 +2529,84 @@ test('site build writes deterministic llms index and full output and folds READM
   assert.equal(await readFile(join(root, 'docs', 'public', 'llms-full.txt'), 'utf8'), second);
 });
 
+test('site llms index and full output include configured agent sections per locale', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeExtra(root, 'commons/style', extraContent());
+  await writeFile(
+    join(root, 'uilo.config.mjs'),
+    `export default {
+  docs: {
+    site: {
+      siteId: 'kit',
+      title: 'Kit Docs',
+      description: { 'zh-CN': '组件文档', 'en-US': 'Component docs' },
+      input: { entries: [{ dir: 'commons/style', group: 'foundations' }] },
+      output: { root: 'docs' },
+      llms: {
+        sections: [
+          {
+            title: { 'zh-CN': 'Agent 接入', 'en-US': 'Agent setup' },
+            links: [
+              {
+                title: { 'zh-CN': '接入说明', 'en-US': 'Setup guide' },
+                url: '/guide/agent-skill',
+                description: { 'zh-CN': '中文说明', 'en-US': 'English guide' },
+              },
+              {
+                title: { 'zh-CN': '原始 Markdown', 'en-US': 'Raw Markdown' },
+                url: '/guide/agent-skill.md',
+              },
+              {
+                title: 'Spec',
+                url: 'https://example.test/spec',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+};
+`,
+  );
+  execFileSync('node', [generate, '--root', root]);
+  const index = await readFile(join(root, 'docs', 'public', 'llms.txt'), 'utf8');
+  const zhStart = index.indexOf('## zh-CN');
+  const en = index.slice(index.indexOf('## en-US'), zhStart);
+  const zh = index.slice(zhStart);
+  assert.match(en, /### Agent setup/);
+  assert.match(
+    en,
+    /- \[Setup guide\]\(https:\/\/uiloorg\.github\.io\/kit\/guide\/agent-skill\): English guide/,
+  );
+  assert.match(
+    en,
+    /- \[Raw Markdown\]\(https:\/\/uiloorg\.github\.io\/kit\/guide\/agent-skill\.md\)/,
+  );
+  assert.match(en, /- \[Spec\]\(https:\/\/example\.test\/spec\)/);
+  assert.match(zh, /### Agent 接入/);
+  assert.match(
+    zh,
+    /- \[接入说明\]\(https:\/\/uiloorg\.github\.io\/kit\/zh-CN\/guide\/agent-skill\): 中文说明/,
+  );
+  assert.match(
+    zh,
+    /- \[原始 Markdown\]\(https:\/\/uiloorg\.github\.io\/kit\/zh-CN\/guide\/agent-skill\.md\)/,
+  );
+  assert.match(zh, /- \[Spec\]\(https:\/\/example\.test\/spec\)/);
+  const enLines = en.split('\n');
+  const agentLine = enLines.findIndex((line) => line === '### Agent setup');
+  const entryLine = enLines.findIndex(
+    (line) => line.includes('kit-style') && line.startsWith('- ['),
+  );
+  assert.ok(agentLine >= 0 && entryLine > agentLine);
+  const full = await readFile(join(root, 'docs', 'public', 'llms-full.txt'), 'utf8');
+  assert.match(full, /## Agent setup \(en-US\)/);
+  assert.match(full, /## Agent 接入 \(zh-CN\)/);
+  assert.ok(full.indexOf('## Agent setup (en-US)') < full.indexOf('Base styles for Uilo.'));
+});
+
 test('check rejects duplicate concatenated headings and obsolete rules entry paths', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

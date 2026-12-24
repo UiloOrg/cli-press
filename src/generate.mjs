@@ -3484,6 +3484,40 @@ const llmsPageBody = (markdown) => {
   return withoutFrontmatter.replace(/\n?<script\b[^>]*>[\s\S]*?<\/script>\s*$/gm, '').trim();
 };
 
+const llmsText = (value, locale) => {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  return (
+    value[locale] ??
+    value[SOURCE_LOCALE] ??
+    Object.values(value).find((item) => typeof item === 'string') ??
+    ''
+  );
+};
+
+const llmsLinkUrl = (url, locale) => {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//')) return url;
+  return buildSiteUrl(siteConfig?.siteId, url, locale);
+};
+
+const llmsSections = (locale) =>
+  (siteConfig?.llms?.sections ?? []).map((section) => ({
+    title: llmsText(section.title, locale),
+    links: (section.links ?? []).map((link) => {
+      const title = llmsText(link.title, locale);
+      const description = llmsText(link.description, locale);
+      const url = llmsLinkUrl(link.url, locale);
+      return `- [${title || url}](${url})${description ? `: ${description}` : ''}`;
+    }),
+  }));
+
+const appendLlmsSections = (lines, locale, heading) => {
+  for (const section of llmsSections(locale)) {
+    if (section.title) lines.push(`${heading} ${section.title}`, '');
+    lines.push(...section.links, '');
+  }
+};
+
 const writeLlms = async (entries) => {
   const sortedEntries = [...entries].sort(
     (a, b) =>
@@ -3502,6 +3536,7 @@ const writeLlms = async (entries) => {
   if (siteDescription) lines.push(`> ${siteDescription}`, '');
   for (const locale of LOCALES) {
     lines.push(`## ${locale}`, '');
+    appendLlmsSections(lines, locale, '###');
     for (const entry of sortedEntries) {
       const title = llmsEntryTitle(entry, locale);
       const description = llmsEntryDescription(entry, locale);
@@ -3511,6 +3546,11 @@ const writeLlms = async (entries) => {
     lines.push('');
   }
   const full = [`# ${siteTitle} — Full documentation`, ''];
+  for (const locale of LOCALES) {
+    for (const section of llmsSections(locale)) {
+      full.push(`## ${section.title} (${locale})`, '', ...section.links, '');
+    }
+  }
   for (const locale of LOCALES) {
     for (const entry of sortedEntries) {
       const file = pageFileFor(locale, entry);

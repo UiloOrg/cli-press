@@ -265,6 +265,7 @@ docs: {
 - `docs.site.readmes: true` 等价于站点构建的 `--readmes`。
 - 相对输出路径基于 `output.root`，支持 `{root}` 占位符；页面中的示例导入与主题导入按真实输出目录计算相对路径。
 - `docs.site.nav` 按语言追加到 `output.nav`（插件 `addNav` 内容在其后）；`docs.site.sidebar` 递归合并进 `output.sidebar`（数组追加、对象合并）。
+- `docs.site.llms.sections` 按语言把资源分组（例如 Agent 入口）写到 `llms.txt` 与 `llms-full.txt` 顶部；以 `/` 开头的 `url` 会按当前语言拼成站点绝对地址，其它地址原样保留。
 - `docs.site.templates.overview` / `theme` 可覆盖总览页与主题页的 EJS 模板，路径相对仓库根目录，详见 [EJS 模板](#ejs-模板)。
 - 站点生成前会检查 slug 唯一；重复 slug 会中止并给出条目冲突。`siteId`、`routes`、`categories`、`overview`、`areas`、`plugins` 等完整字段见 [`DocsSiteConfig`](https://uiloorg.github.io/cli/zh-CN/packages/config#type-DocsSiteConfig)。
 

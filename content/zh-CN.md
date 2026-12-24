@@ -5,7 +5,7 @@
 - **适合**：需要从真实源码/TSDoc 生成并按仓库结构聚合文档、同步 README 与 API、维护中英双语、并在 CI 拦截漏译/漏示例/模板错误时。
 - **不适合**：需要手写为主的在线文档协作平台、可交互组件工作台、仅生成 TypeScript API 站点（直接使用 TypeDoc）或只想选一个静态站点框架（直接使用 VitePress / Fumadocs / Docusaurus）。
 
-| 同类                              | 侧重点                              | 与 `@uilo/cli-press` 的关系                                                                |
+| 同类                              | 侧重点                              | 与 `@uilo/cli-press` 的关系                                                               |
 | --------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
 | Storybook Autodocs                | 围绕 stories 的组件工作台与交互示例 | 不替代组件工作台；本工具从包源码、TSDoc 与 `content` 直接生成 README/页面并校验           |
 | TypeDoc                           | TypeScript 符号 API 文档            | 本工具同时覆盖 SFC 组件、库、CLI、指南、i18n 与站点产物；需要纯 TS API 站可直接用 TypeDoc |
@@ -248,6 +248,7 @@ docs: {
 - `docs.site.readmes: true` 等价于站点构建的 `--readmes`。
 - 相对输出路径基于 `output.root`，支持 `{root}` 占位符；页面中的示例导入与主题导入按真实输出目录计算相对路径。
 - `docs.site.nav` 按语言追加到 `output.nav`（插件 `addNav` 内容在其后）；`docs.site.sidebar` 递归合并进 `output.sidebar`（数组追加、对象合并）。
+- `docs.site.llms.sections` 按语言把资源分组（例如 Agent 入口）写到 `llms.txt` 与 `llms-full.txt` 顶部；以 `/` 开头的 `url` 会按当前语言拼成站点绝对地址，其它地址原样保留。
 - `docs.site.templates.overview` / `theme` 可覆盖总览页与主题页的 EJS 模板，路径相对仓库根目录，详见 [EJS 模板](#ejs-模板)。
 - 站点生成前会检查 slug 唯一；重复 slug 会中止并给出条目冲突。`siteId`、`routes`、`categories`、`overview`、`areas`、`plugins` 等完整字段见 [`DocsSiteConfig`](/zh-CN/packages/config#type-DocsSiteConfig)。
 
@@ -296,8 +297,8 @@ docs: {
 
 ## 命令与常用选项
 
-| 场景         | 命令                                   | 编程 API      | 范围与产物                                                                |
-| ------------ | -------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| 场景         | 命令                                    | 编程 API      | 范围与产物                                                                |
+| ------------ | --------------------------------------- | ------------- | ------------------------------------------------------------------------- |
 | 聚合站点     | `uilo-press build`（省略 `build` 亦可） | `buildSite`   | 按 `docs.site` 写页面/sidebar/manifest/missing；`--readmes` 时写 README   |
 | 单包 README  | `uilo-press readme`                     | `buildReadme` | 只处理 `--root` 当前包，忽略站点 `entries`，只写该包 README，不写站点页面 |
 | 校验         | `uilo-press check`                      | `checkDocs`   | 校验条目/配置/缺失翻译/模板；不写盘；加 `--readmes` 同时校验已生成 README |

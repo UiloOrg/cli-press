@@ -17,6 +17,7 @@ import ts from 'typescript';
 import { wantsJsonOutput } from './cli-args.mjs';
 import { parseCliCommandsForPackage } from './cli-parse.mjs';
 import { createDocsCli } from './i18n.mjs';
+import { findSourceLocaleResidue, formatSourceLocaleResidue } from './language.mjs';
 import { resolvePackagePaths, resolveSiteEntries, resolveSitePaths } from './model.mjs';
 import { relativeImport } from './paths.mjs';
 import { createPluginContext, runPlugins, writePluginOutputs } from './plugins.mjs';
@@ -926,6 +927,22 @@ const loadExamples = async (model, examplesOrder = [], dirName = '') => {
         `[docs] ${t('cli.docs.error.examplesMissingEn', { name: dirName, key: example.key })}`,
       );
     }
+    const localizedFile = example.files[DEFAULT_LOCALE];
+    if (localizedFile) {
+      const hits = findSourceLocaleResidue(exampleSources[localizedFile], {
+        locale: DEFAULT_LOCALE,
+        sourceLocale: SOURCE_LOCALE,
+      });
+      if (hits.length) {
+        throw new Error(
+          `[docs] ${t('cli.docs.error.localeResidue', {
+            locale: DEFAULT_LOCALE,
+            name: relative(root, localizedFile).split(sep).join('/'),
+            lines: formatSourceLocaleResidue(hits),
+          })}`,
+        );
+      }
+    }
   }
   return { examples, exampleSources };
 };
@@ -1169,7 +1186,7 @@ const apiMarkdown = (component, locale) => {
     pushGroup(groups[0], 3);
   }
   const extraApi = componentExtraApi(component);
-  const types = [...(component.types ?? []), ...localizedTypes(extraApi.types, locale)];
+  const types = localizedTypes([...(component.types ?? []), ...extraApi.types], locale);
   if (types.length) blocks.push(...typesMarkdown(types, locale, 3));
   if (extraApi.functions.length) {
     blocks.push(...extraFunctionsMarkdown(extraApi.functions, locale));
@@ -1209,7 +1226,7 @@ const renderPage = (component, locale, outputDir) => {
   const t = (key) => text(locale, key);
   const { meta, props, events, slots, expose, types: baseTypes, dirName, repo } = component;
   const extraApi = componentExtraApi(component);
-  const types = [...baseTypes, ...localizedTypes(extraApi.types, locale)];
+  const types = localizedTypes([...(baseTypes ?? []), ...extraApi.types], locale);
   const apiGroups = component.apiGroups ?? [];
   const multiApi = apiGroups.length > 1;
   const examples = examplesFor(component, locale);
@@ -1375,20 +1392,23 @@ const readmeDocsUrl = (locale, slug, entry) => {
 
 const README_BANNER_WIDTH = 168;
 
-const readmeBannerUrl = (value) => {
+const readmeBannerUrl = (value, siteId) => {
   if (typeof value !== 'string' || value.trim() === '') return '';
   const url = value.trim();
-  return url.startsWith('/') ? `${README_DOCS_BASE}${url}` : url;
+  if (url.startsWith('/')) {
+    return siteId ? buildSiteUrl(siteId, url.replace(/^\/+/, '')) : `${README_DOCS_BASE}${url}`;
+  }
+  return url;
 };
 
 /** README 顶部品牌横幅：由 package.json 的 uilo.readmeBanner 配置，未配置时不输出。 */
-const readmeBanner = (banner, fallbackAlt) => {
+const readmeBanner = (banner, fallbackAlt, siteId) => {
   if (!banner) return '';
   const config = typeof banner === 'string' ? { light: banner } : banner;
   if (!config || typeof config !== 'object') return '';
-  const light = readmeBannerUrl(config.light ?? config.src);
+  const light = readmeBannerUrl(config.light ?? config.src, siteId);
   if (!light) return '';
-  const dark = readmeBannerUrl(config.dark);
+  const dark = readmeBannerUrl(config.dark, siteId);
   const alt = escapeHtml(config.alt ?? fallbackAlt);
   const width =
     Number.isInteger(config.width) && config.width > 0 ? config.width : README_BANNER_WIDTH;
@@ -1484,7 +1504,7 @@ const renderReadme = async (component, locale) => {
   const docsUrl = readmeDocsUrl(locale, component.slug, component);
   const category = componentCategoryLabel(component, locale);
   const title = `# ${meta.name} ${info.title}`;
-  const banner = readmeBanner(component.readmeBanner, meta.name);
+  const banner = readmeBanner(component.readmeBanner, meta.name, component.siteId);
   const languageSwitch = readmeLanguageSwitch(
     locale,
     component.repoBlobBase ?? repo,
@@ -2807,6 +2827,14 @@ const extraSignature = (fn) => {
   return `${fn.name}${generic}(${params})${fn.returns ? `: ${fn.returns}` : ''}`;
 };
 
+const displayType = (value, locale) =>
+  locale === 'en-US'
+    ? String(value).replace(/\/\*\*[\s\S]*?\*\//g, (comment) => {
+        const en = comment.match(/@en\s+([\s\S]*?)\*\//);
+        return en ? `/** ${en[1].trim()} */` : '';
+      })
+    : value;
+
 /** 英文缺翻译时留空而不是回退中文，避免英文文档混入中文。 */
 const localizedTypes = (types, locale) =>
   locale === 'en-US'
@@ -2814,8 +2842,9 @@ const localizedTypes = (types, locale) =>
         ...type,
         description: '',
         descriptionEn: type.descriptionEn || '',
-        members: type.members.map((member) => ({
+        members: (type.members ?? []).map((member) => ({
           ...member,
+          type: displayType(member.type, locale),
           description: '',
           descriptionEn: member.descriptionEn || '',
         })),
@@ -2837,10 +2866,11 @@ const localizedMeta = (item, locale) =>
 const docMetaMarkdown = (item, locale) => {
   const t = (key) => text(locale, key);
   const meta = localizedMeta(item, locale);
+  const suffix = labelSuffix(locale);
   const blocks = [];
-  if (meta.deprecated) blocks.push(`**${t('deprecated')}**：${meta.deprecated}`);
-  if (meta.example) blocks.push(`**${t('example')}**：\n\n${meta.example}`);
-  if (meta.see) blocks.push(`**${t('see')}**：${meta.see}`);
+  if (meta.deprecated) blocks.push(`**${t('deprecated')}${suffix}${meta.deprecated}`);
+  if (meta.example) blocks.push(`**${t('example')}${suffix}\n\n${meta.example}`);
+  if (meta.see) blocks.push(`**${t('see')}${suffix}${meta.see}`);
   return blocks;
 };
 
@@ -2922,7 +2952,7 @@ const extraFunctionsMarkdown = (functions, locale) => {
     }
     const returnsDescription = locale === 'en-US' ? fn.returnsDescriptionEn : fn.returnsDescription;
     blocks.push(
-      `**${t('returns')}**：\`${fn.returns || 'void'}\`${returnsDescription ? ` — ${returnsDescription}` : ''}`,
+      `**${t('returns')}${labelSuffix(locale)}\`${fn.returns || 'void'}\`${returnsDescription ? ` — ${returnsDescription}` : ''}`,
     );
   }
   return blocks;
@@ -3254,7 +3284,7 @@ const renderExtraReadme = async (extra, locale) => {
   const examples = renderExtraReadmeExamples(extra, locale);
   const commandsMarkdown = commandMarkdown(extra, locale);
   const install = extra.kind === 'guide' ? '' : installBlock(locale, extra.name);
-  const banner = readmeBanner(extra.readmeBanner, extra.name);
+  const banner = readmeBanner(extra.readmeBanner, extra.name, extra.siteId);
   const languageSwitch = readmeLanguageSwitch(
     locale,
     extra.repoBlobBase ?? repo,
@@ -3286,7 +3316,7 @@ const renderExtraReadme = async (extra, locale) => {
 
 ${languageSwitch}
 
-${description}${whenToUse ? `\n\n**${t('whenToUse')}**：${whenToUse}` : ''}
+${description}${whenToUse ? `\n\n**${t('whenToUse')}${labelSuffix(locale)}${whenToUse}` : ''}
 
 ${fieldLine(locale, t('category'), extraGroupLabel(extra, locale))}
 ${fieldLine(locale, t('repo'), `[${repoLabel}](${repo})`)}
@@ -3629,16 +3659,25 @@ const checkEntry = async (entry, seen, errors) => {
   }
 
   for (const locale of LOCALES) {
+    let source;
     if (entry.kind === 'component') {
-      if (entry.content?.[locale])
-        checkContentConsistency(entry, locale, entry.content[locale], errors);
-      continue;
+      if (entry.content?.[locale]) {
+        source = entry.content[locale];
+        checkContentConsistency(entry, locale, source, errors);
+      }
+    } else {
+      source = await readLocalizedFiles(entry.contentPaths?.[locale], { trim: true });
+      if (entry.kind !== 'cli' && !source.trim()) {
+        errors.push(`${entry.slug} 缺少 ${locale} 内容文件`);
+      }
+      checkContentConsistency(entry, locale, source, errors);
     }
-    const source = await readLocalizedFiles(entry.contentPaths?.[locale], { trim: true });
-    if (entry.kind !== 'cli' && !source.trim()) {
-      errors.push(`${entry.slug} 缺少 ${locale} 内容文件`);
+    if (source && locale !== SOURCE_LOCALE) {
+      const hits = findSourceLocaleResidue(source, { locale, sourceLocale: SOURCE_LOCALE });
+      if (hits.length) {
+        errors.push(`${entry.slug}/${locale} 残留源语言文案：${formatSourceLocaleResidue(hits)}`);
+      }
     }
-    checkContentConsistency(entry, locale, source, errors);
   }
 
   await checkTemplate(entry, templateOption || entry.templateReadmePath, errors);
@@ -3669,6 +3708,16 @@ const checkReadme = async (entry, errors) => {
     if (entry.siteId && entry.sitePath) {
       const href = buildSiteUrl(entry.siteId, entry.sitePath, locale);
       if (!content.includes(href)) errors.push(`${entry.slug}/${label} 缺少文档站链接 ${href}`);
+    }
+    if (locale !== SOURCE_LOCALE) {
+      const hits = findSourceLocaleResidue(content, {
+        locale,
+        sourceLocale: SOURCE_LOCALE,
+        skipLanguageSwitch: true,
+      });
+      if (hits.length) {
+        errors.push(`${entry.slug}/${label} 残留源语言文案：${formatSourceLocaleResidue(hits)}`);
+      }
     }
   }
 };
@@ -3775,8 +3824,23 @@ const writeLocaleReadmes = async (entry, render) => {
   for (const locale of LOCALES) {
     const file = entry.readmePaths?.[locale];
     if (!file) throw new Error(`[docs] ${entry.slug ?? entry.name} 缺少 ${locale} README 输出路径`);
+    const content = await render(locale);
+    const hits = findSourceLocaleResidue(content, {
+      locale,
+      sourceLocale: SOURCE_LOCALE,
+      skipLanguageSwitch: true,
+    });
+    if (hits.length) {
+      throw new Error(
+        `[docs] ${t('cli.docs.error.localeResidue', {
+          locale,
+          name: relative(root, file).split(sep).join('/'),
+          lines: formatSourceLocaleResidue(hits),
+        })}`,
+      );
+    }
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, await render(locale), 'utf8');
+    await writeFile(file, content, 'utf8');
     files.push(file);
   }
   formatReadmes(files);

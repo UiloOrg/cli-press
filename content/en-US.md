@@ -87,21 +87,21 @@ export const meta = {
   name: 'UDemo',
   category: 'basic',
   i18n: {
-    'zh-CN': { title: '演示', description: '演示组件。' },
+    'zh-CN': { title: 'Demo', description: 'Demo component.' },
     'en-US': { title: 'Demo', description: 'Demo component.' },
   },
 } as const;
 
 // src/demo.types.ts
 export interface Props {
-  /** 是否禁用。 */
+  /** Whether disabled. */
   disabled?: boolean;
 }
 ```
 
 ```json
 // src/i18n/zh-CN.json
-{ "examples.BasicDemo": "基础用法" }
+{ "examples.BasicDemo": "Basic usage" }
 
 // src/i18n/en-US.json
 { "examples.BasicDemo": "Basic usage", "props.disabled": "Whether disabled." }
@@ -145,7 +145,7 @@ Common top-level fields of `docs.package` ([`DocsPackageConfig`](/packages/confi
 | `repository`                      | Real repository URL used for source links and README language switching                     | Falls back to `package.json` `repository` (including `directory`) or git remote of the package directory; fails when unresolvable |
 | `siteId` / `sitePath`             | Docs site ownership and site path; `sitePath` must start with the route prefix for its kind | Optional; used for README links and cross-site checks                                                                             |
 | `title` / `summary` / `whenToUse` | Localized title, summary and usage guidance for pages and README                            | Title and summary fall back to `meta` / `i18n`; `whenToUse` is config-only                                                        |
-| `category`                        | Localized category label                                                                    | Optional                                                                                                                           |
+| `category`                        | Localized category label                                                                    | Optional                                                                                                                          |
 | `examplesOrder` / `flushExamples` | Example ordering and flush line-break control                                               | Optional                                                                                                                          |
 | `readmeApi`                       | API reference presentation in README: `inline` (default) or `collapsible`                   | Optional; `collapsible` wraps API in `<details>`                                                                                  |
 | `readmeBanner`                    | README top banner image config                                                              | Optional                                                                                                                          |
@@ -270,21 +270,21 @@ docs: {
       {
         name: 'build',
         aliases: ['b'],
-        summary: { 'zh-CN': '构建子应用', 'en-US': 'Build the child app' },
+        summary: { 'zh-CN': 'Build the app', 'en-US': 'Build the app' },
         usage: 'uilo build <dir>',
-        args: [{ name: 'dir', required: true, description: { 'zh-CN': '应用目录', 'en-US': 'App directory' } }],
+        args: [{ name: 'dir', required: true, description: { 'zh-CN': 'App directory', 'en-US': 'App directory' } }],
         options: [
           {
             name: '--watch',
             alias: '-w',
             type: 'boolean',
-            description: { 'zh-CN': '监听变更', 'en-US': 'Watch for changes' },
+            description: { 'zh-CN': 'Watch for changes', 'en-US': 'Watch for changes' },
           },
         ],
         examples: [
           {
             key: 'basic',
-            title: { 'zh-CN': '基础构建', 'en-US': 'Basic build' },
+            title: { 'zh-CN': 'Basic build', 'en-US': 'Basic build' },
             code: 'uilo build ./app',
           },
         ],
@@ -307,7 +307,7 @@ docs: {
 - Common options: `--root <dir>` is the repository or package root (default current directory); `--docs <dir>` overrides the site/documentation root (`docs.site.output.root` and the missing-report base) without changing README paths; `--lang <locale>` only controls CLI messages (docs always generate `en-US` and `zh-CN`); `--json` emits one JSON line per log (including errors): `level` / `code` / `message` / `data`.
 - `build` options: `--readmes` also generates READMEs for aggregated entries; `--only <a,b>` rewrites only selected entry pages and READMEs without trimming global sidebar/manifest/missing report; `--template` / `--page-template` override README / non-component page templates; `--dry-run` runs the read-only `check` flow (with `--readmes` it also validates READMEs) and writes nothing, for previews and CI.
 - `readme` options: `--component <name>` limits to one component, `--meta <file>` sets metadata, `--only <a,b>` filters entries, `--template` overrides the README template; `--dry-run` validates without writing. It never generates site pages.
-- `check` options: `--readmes` additionally checks language switches and cross-site links; `--standalone` validates only the package at root; `--component` / `--meta` / `--only` narrow scope; `--template` / `--page-template` validate template rendering.
+- `check` options: `--readmes` additionally checks language switches, source-language residue and cross-site links; `--standalone` validates only the package at root; `--component` / `--meta` / `--only` narrow scope; `--template` / `--page-template` validate template rendering.
 - `translate` options: `--docs` locates the missing report and `--only` filters entries; it only writes translation JSON and never changes prose or README files.
 - To also generate READMEs for every entry during site builds, use `uilo-press build --readmes` or configure `docs.site.readmes: true`; do not run `readme` at the repository root as a substitute for site generation.
 - Legacy forms still work: bare `uilo-press --standalone` and `readme --standalone` run single-package README generation; `--with-readmes` / `-w` still alias `build --readmes`; `--component` is only for `readme` / `check`, and partial site updates use `--only`.
@@ -357,7 +357,7 @@ Site-level templates are configured through `docs.site.templates` (paths relativ
   "locale": "en-US",
   "component": "button",
   "packageName": "@uilo/button",
-  "entries": [{ "key": "props.disabled", "source": "是否禁用。" }]
+  "entries": [{ "key": "props.disabled", "source": "Whether disabled." }]
 }
 ```
 
@@ -455,7 +455,7 @@ pnpm exec uilo-press check --standalone --readmes
 
 - Site artifacts go to separate `pages` / `sidebar` / `manifest` / `missing` paths plus `public/llms.txt` / `public/llms-full.txt`; `check` and `--dry-run` write nothing; package READMEs go to `docs.package.output.readme`.
 - Generation only removes pages recorded in the previous `manifest`; it never recursively deletes route directories, preserving hand-written files and other generated pages under `--only`.
-- `check` validates kinds, paired `content`, English examples, unique slugs, sitePath vs routes, missing i18n, template rendering and configured path/glob resolution; `--readmes` also checks language switches and cross-site links; content checks reject concatenated duplicate headings (such as `### Foo### Foo`) and references to the removed legacy shared-rule entry path.
+- `check` validates kinds, paired `content`, English examples, unique slugs, sitePath vs routes, missing i18n, template rendering and configured path/glob resolution; `--readmes` also checks language switches, source-language residue and cross-site links; non-source locale content and generated READMEs reject residue and full-width punctuation during generation; content checks reject concatenated duplicate headings (such as `### Foo### Foo`) and references to the removed legacy shared-rule entry path.
 - README links inside the site become absolute docs URLs based on `siteId`; site pages keep base-relative paths.
 - Generated files must not be edited; every README comes from [`uilo-press readme`](#readme) or site generation (`build --readmes` / `docs.site.readmes`).
 - CLI exits `0` on success and `1` on config, validation, generation or translator command failures; errors go to stderr (one JSON error line with `--json`).

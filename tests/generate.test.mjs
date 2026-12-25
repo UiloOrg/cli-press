@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { findSourceLocaleResidue } from '../src/language.mjs';
+
 const generate = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'generate.mjs');
 const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.mjs');
 
@@ -91,6 +93,20 @@ test('standalone README is self-contained and tracked by convention', async (t) 
   assert.match(zh, /data-demo="advanced"/);
 });
 
+test('generation rejects source-language residue in English content', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await mkdir(join(root, 'content'), { recursive: true });
+  await writeFile(join(root, 'content', 'zh-CN.md'), '中文正文。\n');
+  await writeFile(join(root, 'content', 'en-US.md'), 'English body with 中文 residue.\n');
+
+  assert.throws(
+    () => execFileSync('node', [generate, '--root', root, '--standalone'], { stdio: 'pipe' }),
+    /source-language residue/,
+  );
+});
+
 test('README and page repository links use package.json repository instead of package name', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -149,6 +165,9 @@ test('meta.json at the package root is used when meta.ts is absent', async (t) =
         category: 'basic',
         title: '演示',
         description: '来自 meta.json 的描述。',
+        i18n: {
+          'en-US': { title: 'Demo', description: 'Description from meta.json.' },
+        },
       },
       null,
       2,
@@ -157,7 +176,8 @@ test('meta.json at the package root is used when meta.ts is absent', async (t) =
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
 
-  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /来自 meta.json 的描述/);
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /Description from meta\.json/);
+  assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /来自 meta\.json 的描述/);
 });
 
 test('package.json is the last meta fallback', async (t) => {
@@ -176,12 +196,17 @@ test('package.json is the last meta fallback', async (t) => {
     join(root, 'src', 'i18n', 'zh-CN.json'),
     JSON.stringify({ 'meta.title': '演示', 'meta.description': '来自中文词条的描述。' }),
   );
+  await writeFile(
+    join(root, 'src', 'i18n', 'en-US.json'),
+    JSON.stringify({ 'meta.title': 'Demo', 'meta.description': 'Description from catalog.' }),
+  );
 
   execFileSync('node', [generate, '--root', root, '--standalone']);
 
   const readme = await readFile(join(root, 'README.zh-CN.md'), 'utf8');
   assert.match(readme, /# UDemo 演示/);
   assert.match(readme, /来自中文词条的描述/);
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /Description from catalog\./);
 });
 
 test('--meta points to an explicit metadata file', async (t) => {
@@ -190,12 +215,18 @@ test('--meta points to an explicit metadata file', async (t) => {
   await writeComponent(root);
   await writeFile(
     join(root, 'source-meta.json'),
-    JSON.stringify({ name: 'UDemo', title: '自定义', description: '显式指定的元数据。' }),
+    JSON.stringify({
+      name: 'UDemo',
+      title: '自定义',
+      description: '显式指定的元数据。',
+      i18n: { 'en-US': { title: 'Custom', description: 'Explicit metadata.' } },
+    }),
   );
 
   execFileSync('node', [generate, '--root', root, '--standalone', '--meta', 'source-meta.json']);
 
-  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /显式指定的元数据/);
+  assert.match(await readFile(join(root, 'README.md'), 'utf8'), /Explicit metadata\./);
+  assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /显式指定的元数据/);
 });
 
 test('types declared in the SFC script block are read', async (t) => {
@@ -1469,6 +1500,21 @@ export interface ChunkOptions {
  * @en Chunk text.
  */
 export declare const chunkText: (input: string, options?: ChunkOptions) => string[];
+
+/**
+ * 统计结果。
+ * @en Stats result.
+ */
+export interface Stats {
+  /**
+   * 解析统计。
+   * @en Parse stats.
+   */
+  stats: {
+    /** 本次新解析文件数。 @en Files parsed in this run. */
+    parsedFiles: number;
+  };
+}
 `,
     },
   });
@@ -1501,11 +1547,23 @@ export declare const chunkText: (input: string, options?: ChunkOptions) => strin
   assert.match(zh, /chunkText\(input: string, options\?: ChunkOptions\): string\[\]/);
   assert.match(zh, /#### `ChunkOptions`/);
   assert.match(zh, /块大小。/);
+  assert.match(zh, /\*\*返回值\*\*：`string\[\]`/);
   const en = await readFile(join(root, 'README.md'), 'utf8');
   assert.match(en, /Split text\./);
   assert.match(en, /Input text\./);
   assert.match(en, /Chunk options\./);
   assert.match(en, /Chunk size\./);
+  assert.match(en, /\*\*Returns\*\*: `string\[\]`/);
+  assert.match(en, /Files parsed in this run\./);
+  assert.doesNotMatch(en, /本次新解析文件数|\*\*Returns\*\*：/);
+  assert.deepEqual(
+    findSourceLocaleResidue(en, {
+      locale: 'en-US',
+      sourceLocale: 'zh-CN',
+      skipLanguageSwitch: true,
+    }),
+    [],
+  );
 });
 
 const CLI_DEMO_MESSAGES = {

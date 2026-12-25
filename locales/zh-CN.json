@@ -40,6 +40,7 @@
         "metaOption": "--meta 只能与 --component 或 --standalone 一起使用",
         "templateOutside": "模板必须位于仓库内：{file}",
         "examplesMissingEn": "{name}/examples/{key} 含中文文案，必须提供 {key}.en-US.vue",
+        "localeResidue": "{locale} 内容（{name}）残留源语言文案：{lines}",
         "contentMissing": "{name} 缺少 content/{locale}.md",
         "missingPackageFor": "{name} 缺少 docs.package 配置",
         "componentMetadata": "{name} 无法解析组件元数据或类型",

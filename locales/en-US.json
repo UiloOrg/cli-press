@@ -40,6 +40,7 @@
         "metaOption": "--meta can only be used with --component or --standalone",
         "templateOutside": "Template must be inside the repository: {file}",
         "examplesMissingEn": "{name}/examples/{key} contains Chinese copy; provide {key}.en-US.vue",
+        "localeResidue": "{locale} content for {name} contains source-language residue: {lines}",
         "contentMissing": "Missing content/{locale}.md for {name}",
         "missingPackageFor": "{name}: Missing docs.package configuration",
         "componentMetadata": "{name}: Unable to parse component metadata or types",

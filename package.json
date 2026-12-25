@@ -1,7 +1,7 @@
 {
   "name": "@uilo/cli-press",
   "version": "1.0.0",
-  "description": "Uilo Press — 文档构建与翻译 CLI",
+  "description": "Uilo Press — documentation build and translation CLI",
   "type": "module",
   "bin": {
     "uilo-press": "./src/cli.mjs"

@@ -23,8 +23,7 @@
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
     "test:rules": "uilo-agents-md check",
-    "prepare": "simple-git-hooks",
-    "release": "uilo-release"
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
     "typescript": "^5.7.2",
@@ -36,7 +35,6 @@
   "devDependencies": {
     "eslint": "^9.17.0",
     "prettier": "^3.4.2",
-    "@uilo/cli-publish": "^0.1.2",
     "@uilo/config": "^1.0.0",
     "@uilo/cli-ci": "^1.0.0"
   },

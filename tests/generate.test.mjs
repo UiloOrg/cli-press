@@ -209,6 +209,30 @@ test('package.json is the last meta fallback', async (t) => {
   assert.match(await readFile(join(root, 'README.md'), 'utf8'), /Description from catalog\./);
 });
 
+test('missing English meta does not fall back to Chinese title or description', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeComponent(root);
+  await writeFile(
+    join(root, 'src', 'meta.ts'),
+    `export const meta = {
+  name: 'UDemo',
+  category: 'basic',
+  i18n: {
+    'zh-CN': { title: '演示', description: '演示组件。' },
+  },
+} as const;
+`,
+  );
+
+  execFileSync('node', [generate, '--root', root, '--standalone']);
+
+  const en = await readFile(join(root, 'README.md'), 'utf8');
+  assert.doesNotMatch(en, /演示组件/);
+  assert.doesNotMatch(en, /# .*演示/);
+  assert.match(await readFile(join(root, 'README.zh-CN.md'), 'utf8'), /演示组件/);
+});
+
 test('--meta points to an explicit metadata file', async (t) => {
   const root = await tempRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

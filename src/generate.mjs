@@ -545,10 +545,10 @@ const sourceMeta = (meta, translations = {}) => {
 const localized = (meta, locale, translations = {}) => {
   const source = sourceMeta(meta, translations);
   if (locale === SOURCE_LOCALE) return source;
-  const builtin = meta.i18n?.['en-US'];
+  const builtin = meta.i18n?.[DEFAULT_LOCALE];
   return {
-    title: translations['meta.title'] ?? builtin?.title ?? source.title,
-    description: translations['meta.description'] ?? builtin?.description ?? source.description,
+    title: translations['meta.title'] ?? builtin?.title ?? meta.name ?? '',
+    description: translations['meta.description'] ?? builtin?.description ?? '',
   };
 };
 
@@ -3722,6 +3722,14 @@ const checkReadme = async (entry, errors) => {
   }
 };
 
+const assertReadmesValid = async (entries) => {
+  const errors = [];
+  for (const entry of entries) await checkReadme(entry, errors);
+  if (errors.length) {
+    throw new Error(`[docs] ${t('cli.docs.error.checkFailed', { errors: errors.join('\n- ') })}`);
+  }
+};
+
 const loadCheckEntries = async ({ readmeMode = false } = {}) => {
   if (siteConfig) return loadSiteEntries();
   const previousStandalone = standalone;
@@ -3882,6 +3890,7 @@ const main = async () => {
         throw new Error(`[docs] ${t('cli.docs.error.missingEntry')}`);
       }
       const readmes = await writeLocaleReadmes(extra, (locale) => renderExtraReadme(extra, locale));
+      await assertReadmesValid([extra]);
       report('info', 'cli.docs.generatedReadme', { name: extra.name }, { name: extra.name });
       return runResult({
         command: 'readme',
@@ -3907,6 +3916,7 @@ const main = async () => {
     const readmes = await writeLocaleReadmes(component, (locale) =>
       renderReadme(component, locale),
     );
+    await assertReadmesValid([component]);
     report(
       'info',
       'cli.docs.generatedReadme',
@@ -3930,6 +3940,7 @@ const main = async () => {
     const readmes = await writeLocaleReadmes(component, (locale) =>
       renderReadme(component, locale),
     );
+    await assertReadmesValid([component]);
     report(
       'info',
       'cli.docs.generatedReadme',
@@ -3974,7 +3985,11 @@ const main = async () => {
     if (!onlySet) await cleanupPreviousManifestPages();
     for (const locale of LOCALES) await writeLocale(siteComponents, locale, siteExtras);
     await writeExtras(siteExtras);
-    const readmes = withReadmes || siteConfig.readmes ? await writeEntryReadmes(entries) : [];
+    const readmeTargets = onlySet
+      ? entries.filter((entry) => onlySet.has(entryKey(entry)))
+      : entries;
+    const readmes = withReadmes || siteConfig.readmes ? await writeEntryReadmes(readmeTargets) : [];
+    if (readmes.length > 0) await assertReadmesValid(readmeTargets);
     await runPlugins(plugins, 'render', pluginCtx);
     await writePluginOutputs(pluginCtx);
     await writeMissing(siteComponents, siteExtras);

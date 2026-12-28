@@ -4,13 +4,25 @@ const SOURCE_RESIDUE_PATTERNS = {
 
 const LANGUAGE_SWITCH_LINE = /^(?:English\s*\|\s*\[简体中文\]|简体中文\s*\|\s*\[English\])/;
 
+/** 解析源语言残留检测模式：支持调用方覆盖 patterns，中文变体回退 zh-CN。 */
+export const resolveSourceLocalePattern = (sourceLocale, patterns = SOURCE_RESIDUE_PATTERNS) => {
+  if (!sourceLocale) return null;
+  const configured = patterns?.[sourceLocale];
+  if (configured && typeof configured.test === 'function') return configured;
+  if (/^zh(?:-|$)/i.test(sourceLocale)) {
+    const chinese = patterns?.['zh-CN'];
+    return chinese && typeof chinese.test === 'function' ? chinese : null;
+  }
+  return null;
+};
+
 /** 按 locale 查找源语言残留；源语言文件本身与语言切换行不计入残留。 */
 export const findSourceLocaleResidue = (
   text,
-  { locale, sourceLocale = 'zh-CN', skipLanguageSwitch = false } = {},
+  { locale, sourceLocale = 'zh-CN', skipLanguageSwitch = false, patterns } = {},
 ) => {
   if (!locale || locale === sourceLocale) return [];
-  const pattern = SOURCE_RESIDUE_PATTERNS[sourceLocale];
+  const pattern = resolveSourceLocalePattern(sourceLocale, patterns);
   if (!pattern) return [];
   const hits = [];
   String(text ?? '')

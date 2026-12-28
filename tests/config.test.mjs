@@ -79,7 +79,7 @@ test('configured CLI package renders commands and uses an EJS README template', 
   );
   await writeFile(
     join(root, 'templates', 'readme.ejs'),
-    '# TEMPLATE <%= title %>\n\n<%- install %>\n\n<%- commands %>\n\n<%- content %>\n\n<%- docsUrl %>\n',
+    '# TEMPLATE <%= title %>\n\n<%- languageSwitch %>\n\n<%- install %>\n\n<%- commands %>\n\n<%- content %>\n\n<%- docsUrl %>\n',
   );
 
   run(['readme'], root);
@@ -91,6 +91,30 @@ test('configured CLI package renders commands and uses an EJS README template', 
   assert.match(readme, /uilo-create <name>/);
   assert.match(readme, /--template/);
   assert.match(readme, /https:\/\/uiloorg\.github\.io\/cli\/cli\/create/);
+});
+
+test('generated README is validated and rejects a custom template without language switch', async (t) => {
+  const root = await tempRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writePackage(root, { name: '@uilo/cli-demo' });
+  await mkdir(join(root, 'templates'), { recursive: true });
+  await writeFile(
+    join(root, CONFIG_FILE),
+    `export default {
+      docs: {
+        package: {
+          kind: 'cli',
+          name: 'uilo-demo',
+          siteId: 'cli',
+          sitePath: 'cli/demo',
+          input: { templates: { readme: 'templates/readme.ejs' } },
+        },
+      },
+    };
+`,
+  );
+  await writeFile(join(root, 'templates', 'readme.ejs'), '# <%= title %>\n\n<%- content %>\n');
+  assert.throws(() => run(['readme'], root), /缺少语言切换链接/);
 });
 
 test('site config aggregates a library package and writes routes + manifest', async (t) => {

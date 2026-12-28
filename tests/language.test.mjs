@@ -28,3 +28,25 @@ test('source locale residue reports Chinese text and full-width punctuation in E
     [2, 3],
   );
 });
+
+test('source locale residue supports zh variants and configurable patterns', () => {
+  const jaHits = findSourceLocaleResidue('日本語の残り', {
+    locale: 'en-US',
+    sourceLocale: 'ja-JP',
+    patterns: { 'ja-JP': /[\u3040-\u30ff]/ },
+  });
+  assert.equal(jaHits.length, 1);
+  const zhTw = findSourceLocaleResidue('繁體中文殘留', {
+    locale: 'en-US',
+    sourceLocale: 'zh-TW',
+  });
+  assert.equal(zhTw.length, 1);
+  assert.deepEqual(
+    findSourceLocaleResidue('English only', {
+      locale: 'en-US',
+      sourceLocale: 'en-US',
+      patterns: { 'en-US': /English/ },
+    }),
+    [],
+  );
+});

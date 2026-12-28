@@ -22,8 +22,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
-    "test:rules": "uilo-agents-md check",
-    "prepare": "simple-git-hooks"
+    "test:rules": "uilo-agents-md check"
   },
   "dependencies": {
     "typescript": "^5.7.2",

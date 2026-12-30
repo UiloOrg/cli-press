@@ -22,7 +22,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
-    "test:rules": "uilo-agents-md check"
+    "test:rules": "uilo-agents-md check",
+    "prepublishOnly": "pnpm test"
   },
   "dependencies": {
     "typescript": "^5.7.2",

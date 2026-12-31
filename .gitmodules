@@ -27,3 +27,12 @@
 	path = docs/agents.custom/testing
 	url = https://github.com/UiloOrg/agent-rules-testing-custom.git
 	update = none
+
+[submodule "docs/agents/engineering"]
+	path = docs/agents/engineering
+	url = https://github.com/UiloOrg/agent-rules-engineering-zh.git
+
+[submodule "docs/agents.custom/engineering"]
+	path = docs/agents.custom/engineering
+	url = https://github.com/UiloOrg/agent-rules-engineering-custom.git
+	update = none

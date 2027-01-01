@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: UiloOrg/ci-workflows/.github/workflows/package-ci.yml@b9511cf01fb23d75418e6044f36b10940352918a
+    uses: UiloOrg/ci-workflows/.github/workflows/package-ci.yml@b83b8aa0a22f948df65b4860191b7e20c898b1c7
     secrets:
       UILO_SUBMODULE_READ_TOKEN: ${{ secrets.UILO_SUBMODULE_READ_TOKEN }}
       UILO_REGISTRY_READ_TOKEN: ${{ secrets.UILO_REGISTRY_READ_TOKEN }}

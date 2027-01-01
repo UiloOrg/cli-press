@@ -1,6 +1,6 @@
 {
   "name": "@uilo/cli-press",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Uilo Press — documentation build and translation CLI",
   "type": "module",
   "bin": {
@@ -14,7 +14,8 @@
   },
   "files": [
     "src",
-    "locales"
+    "locales",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
@@ -23,21 +24,24 @@
     "format:check": "prettier --check .",
     "ci": "uilo-ci",
     "test:rules": "uilo-agents-md check",
-    "prepublishOnly": "pnpm test"
+    "prepublishOnly": "uilo-release prepublish-guard",
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
-    "typescript": "^5.7.2",
-    "@uilo/config": "^1.0.0",
-    "@uilo/cli-agents-md": "^1.0.0",
-    "ejs": "^3.1.10",
+    "@uilo/cli-agents-md": "^1.2.0",
     "@uilo/cli-i18n": "^1.0.0",
-    "commander": "^12.1.0"
+    "@uilo/config": "^1.2.0",
+    "commander": "^12.1.0",
+    "ejs": "^3.1.10",
+    "typescript": "^5.7.2"
   },
   "devDependencies": {
+    "@uilo/cli-ci": "^1.0.0",
+    "@uilo/cli-publish": "^1.0.0",
+    "@uilo/config": "^1.0.0",
     "eslint": "^9.17.0",
     "prettier": "^3.4.2",
-    "@uilo/config": "^1.0.0",
-    "@uilo/cli-ci": "^1.0.0"
+    "simple-git-hooks": "^2.11.1"
   },
   "engines": {
     "node": ">=24"
@@ -65,5 +69,8 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "simple-git-hooks": {
+    "pre-push": "pnpm run ci"
   }
 }

@@ -6,6 +6,7 @@
         "build": "Build site documentation",
         "readme": "Generate README for the current package",
         "check": "Validate configuration, content and generated output",
+        "checkLanguage": "Check documentation for source-language residue",
         "translate": "Translate only missing entries"
       },
       "option": {
@@ -21,9 +22,15 @@
         "pageTemplate": "Page EJS template",
         "dryRun": "Check only, do not write files (build / README preview)",
         "readmes": "Also validate generated README files",
-        "withReadmes": "Also generate README for each aggregated entry"
+        "withReadmes": "Also generate README for each aggregated entry",
+        "targetLocale": "Target locale to check (default en-US)",
+        "sourceLocale": "Source locale to detect (default zh-CN)",
+        "skip": "Additional directory names to skip (comma separated)"
       },
       "checkPassed": "Documentation check passed ({count} entries)",
+      "languageCheckPassed": "Docs language check passed ({packageJson} package descriptions, {readme} READMEs, {content} target content sources, {examples} target examples, {i18n} target locale packs, {tsdoc} English TSDoc blocks)",
+      "languageCheckFailed": "Docs language check failed ({count} issues):",
+      "languageCheckIssue": "- {file} ({label}): {residue}",
       "generated": "Generated {count} documentation entries ({siteId})",
       "generatedReadme": "Generated README for {name}",
       "generatedLegacy": "Generated zh-CN/en-US docs and README for {count} components",

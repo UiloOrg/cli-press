@@ -1341,7 +1341,7 @@ title: ${JSON.stringify(`${meta.name} ${info.title}`)}
 
 ${info.description}
 
-<p class="component-meta">${componentCategoryLabel(component, locale)} · <DocLink href="${repo}">${t('source')}</DocLink></p>
+<p class="component-meta">${componentCategoryLabel(component, locale)}${component.version ? ` · ${locale === 'zh-CN' ? '起始版本' : 'Since'} ${component.version}` : ''} · <DocLink href="${repo}">${t('source')}</DocLink></p>
 
 ## ${t('install')}
 

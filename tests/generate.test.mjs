@@ -2161,6 +2161,7 @@ test('public package entry exports only usable plugin and build APIs', async () 
     'buildSite',
     'checkDocs',
     'definePlugin',
+    'scanDocsLanguage',
   ]);
 });
 

@@ -6,6 +6,7 @@
         "build": "构建站点文档",
         "readme": "生成当前包的 README",
         "check": "校验配置、内容与生成物",
+        "checkLanguage": "检查文档源语言残留",
         "translate": "增量翻译缺失文案"
       },
       "option": {
@@ -21,9 +22,15 @@
         "pageTemplate": "页面 EJS 模板",
         "dryRun": "只检查不写盘（构建 / README 预览）",
         "readmes": "同时校验已生成的 README",
-        "withReadmes": "同时为聚合站点各条目生成 README"
+        "withReadmes": "同时为聚合站点各条目生成 README",
+        "targetLocale": "要检查的目标语言（默认 en-US）",
+        "sourceLocale": "要检测的源语言（默认 zh-CN）",
+        "skip": "额外跳过的目录名（逗号分隔）"
       },
       "checkPassed": "校验通过：{count} 个文档条目",
+      "languageCheckPassed": "文档语言检查通过（{packageJson} 个包描述、{readme} 个 README、{content} 个目标语言内容源、{examples} 个目标语言示例、{i18n} 个目标语言语言包、{tsdoc} 条英文 TSDoc）",
+      "languageCheckFailed": "文档语言检查失败（{count} 项）：",
+      "languageCheckIssue": "- {file}（{label}）：{residue}",
       "generated": "生成 {count} 个文档条目（{siteId}）",
       "generatedReadme": "已生成 {name} 的 README",
       "generatedLegacy": "生成 {count} 个组件的中英文文档与 README",

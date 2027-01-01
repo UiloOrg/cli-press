@@ -250,3 +250,73 @@ export declare const buildReadme: (options?: DocsBuildOptions) => Promise<DocsBu
  * @returns 校验结果。 @returnsEn Validation result.
  */
 export declare const checkDocs: (options?: DocsBuildOptions) => Promise<DocsBuildResult>;
+
+/**
+ * 文档语言残留问题。
+ * @en Source-language residue issue found in target-language docs.
+ */
+export interface DocsLanguageIssue {
+  /** 相对扫描根目录的文件路径。 @en File path relative to the scan root. */
+  file: string;
+  /** 残留位置标签（字段、文件名、键或 TSDoc 标签）。 @en Residue location label (field, file name, key or TSDoc tag). */
+  label: string;
+  /** 格式化后的残留行。 @en Formatted residue lines. */
+  residue: string;
+}
+
+/**
+ * 文档语言扫描统计。
+ * @en Scan counts by documentation source type.
+ */
+export interface DocsLanguageCounts {
+  /** 检查的 package.json 描述数。 @en Number of package descriptions checked. */
+  packageJson: number;
+  /** 检查的 README 数。 @en Number of READMEs checked. */
+  readme: number;
+  /** 检查的目标语言内容源数。 @en Number of target-locale content sources checked. */
+  content: number;
+  /** 检查的目标语言示例数。 @en Number of target-locale examples checked. */
+  examples: number;
+  /** 检查的目标语言语言包数。 @en Number of target-locale locale packs checked. */
+  i18n: number;
+  /** 检查的英文 TSDoc 片段数。 @en Number of English TSDoc segments checked. */
+  tsdoc: number;
+}
+
+/**
+ * 文档语言扫描选项。
+ * @en Options for scanning documentation language residue.
+ */
+export interface DocsLanguageScanOptions {
+  /** 目标语言，默认 en-US。 @en Target locale, defaults to en-US. */
+  targetLocale?: string;
+  /** 源语言，默认 zh-CN。 @en Source locale, defaults to zh-CN. */
+  sourceLocale?: string;
+  /** 追加跳过的目录名。 @en Additional directory names to skip. */
+  skipDirs?: Iterable<string>;
+  /** 源语言残留模式，按 sourceLocale 匹配，支持覆盖。 @en Residue patterns keyed by sourceLocale. */
+  patterns?: Record<string, RegExp>;
+}
+
+/**
+ * 文档语言扫描结果。
+ * @en Result of scanning documentation language residue.
+ */
+export interface DocsLanguageScanResult {
+  /** 残留问题列表。 @en List of residue issues. */
+  issues: DocsLanguageIssue[];
+  /** 扫描统计。 @en Scan counts. */
+  counts: DocsLanguageCounts;
+}
+
+/**
+ * 扫描目标语言文档中的源语言残留。
+ * @en Scan target-locale docs for source-language residue.
+ * @param root 扫描根目录，默认当前工作目录。 @paramEn root Scan root, defaults to the current working directory.
+ * @param options 扫描选项。 @paramEn options Scan options.
+ * @returns 扫描结果。 @returnsEn Scan result.
+ */
+export declare const scanDocsLanguage: (
+  root?: string,
+  options?: DocsLanguageScanOptions,
+) => DocsLanguageScanResult;

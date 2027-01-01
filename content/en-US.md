@@ -302,13 +302,15 @@ docs: {
 | Package README  | `uilo-press readme`                         | `buildReadme`    | Only the current package at `--root`; ignores site `entries`; writes README files only, never site pages       |
 | Validation      | `uilo-press check`                          | `checkDocs`      | Validates entries/config/missing translations/templates without writing; `--readmes` also validates READMEs    |
 | Missing copy    | `uilo-press translate`                      | —                | Fills missing English fields in translation JSON only; never rewrites prose or README files                    |
+| Language audit  | `uilo-press check-language`                 | —                | Scans docs, examples, i18n and TSDoc for source-language residue; never writes                                 |
 
-- Aliases: `build`/`b`, `readme`/`r`, `check`/`c`, `translate`/`t`. Each command accepts only its own options; options may appear before or after the command, and `build` is the default command.
+- Aliases: `build`/`b`, `readme`/`r`, `check`/`c`, `translate`/`t`, `check-language`/`l`. Each command accepts only its own options; options may appear before or after the command, and `build` is the default command.
 - Common options: `--root <dir>` is the repository or package root (default current directory); `--docs <dir>` overrides the site/documentation root (`docs.site.output.root` and the missing-report base) without changing README paths; `--lang <locale>` only controls CLI messages (docs always generate `en-US` and `zh-CN`); `--json` emits one JSON line per log (including errors): `level` / `code` / `message` / `data`.
 - `build` options: `--readmes` also generates READMEs for aggregated entries; `--only <a,b>` rewrites only selected entry pages and READMEs without trimming global sidebar/manifest/missing report; `--template` / `--page-template` override README / non-component page templates; `--dry-run` runs the read-only `check` flow (with `--readmes` it also validates READMEs) and writes nothing, for previews and CI.
 - `readme` options: `--component <name>` limits to one component, `--meta <file>` sets metadata, `--only <a,b>` filters entries, `--template` overrides the README template; `--dry-run` validates without writing. It never generates site pages.
 - `check` options: `--readmes` additionally checks language switches, source-language residue and cross-site links; `--standalone` validates only the package at root; `--component` / `--meta` / `--only` narrow scope; `--template` / `--page-template` validate template rendering.
 - `translate` options: `--docs` locates the missing report and `--only` filters entries; it only writes translation JSON and never changes prose or README files.
+- `check-language` options: `--root`, `--lang` (target locale, default `en-US`), `--target-locale`, `--source-locale`, `--skip`, and `--json`; it never writes files and exits `1` when residue is found.
 - To also generate READMEs for every entry during site builds, use `uilo-press build --readmes` or configure `docs.site.readmes: true`; do not run `readme` at the repository root as a substitute for site generation.
 - Legacy forms still work: bare `uilo-press --standalone` and `readme --standalone` run single-package README generation; `--with-readmes` / `-w` still alias `build --readmes`; `--component` is only for `readme` / `check`, and partial site updates use `--only`.
 
@@ -447,6 +449,9 @@ pnpm exec uilo-press build --dry-run
 
 # Single package
 pnpm exec uilo-press check --standalone --readmes
+
+# Source-language residue audit (read-only)
+pnpm exec uilo-press check-language --root . --json
 ```
 
 `check` exits `1` on failure; with `--json` every log line (including errors) is parseable JSON. Site builds also write `public/llms.txt` and `public/llms-full.txt` so agents can discover documentation entry points quickly.

@@ -7,6 +7,8 @@ const COMMAND_ALIASES = new Map([
   ['c', 'check'],
   ['translate', 'translate'],
   ['t', 'translate'],
+  ['check-language', 'check-language'],
+  ['l', 'check-language'],
 ]);
 
 const VALUE_OPTIONS = new Set([
@@ -26,6 +28,9 @@ const VALUE_OPTIONS = new Set([
   '--template',
   '-p',
   '--page-template',
+  '--target-locale',
+  '--source-locale',
+  '--skip',
 ]);
 
 const ROOT_ONLY_FLAGS = new Set(['-h', '--help', '-V', '--version']);

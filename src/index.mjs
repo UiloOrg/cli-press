@@ -1,5 +1,6 @@
 import { configureDocs, runDocs } from './generate.mjs';
 
+export { scanDocsLanguage } from './language-check.mjs';
 export { definePlugin } from './plugins.mjs';
 
 const runWith = async (options, command) => {

@@ -302,13 +302,15 @@ docs: {
 | 单包 README  | `uilo-press readme`                     | `buildReadme` | 只处理 `--root` 当前包，忽略站点 `entries`，只写该包 README，不写站点页面 |
 | 校验         | `uilo-press check`                      | `checkDocs`   | 校验条目/配置/缺失翻译/模板；不写盘；加 `--readmes` 同时校验已生成 README |
 | 翻译缺失文案 | `uilo-press translate`                  | —             | 只补缺失英文字段，写回翻译 JSON，不改正文与 README                        |
+| 源语言残留   | `uilo-press check-language`             | —             | 扫描文档、示例、i18n 与 TSDoc 的源语言残留，不写盘                        |
 
-- 别名：`build`/`b`、`readme`/`r`、`check`/`c`、`translate`/`t`。每个命令只接受自身选项；参数可写在命令前或后，默认命令为 `build`。
+- 别名：`build`/`b`、`readme`/`r`、`check`/`c`、`translate`/`t`、`check-language`/`l`。每个命令只接受自身选项；参数可写在命令前或后，默认命令为 `build`。
 - 通用选项：`--root <dir>` 指向仓库或当前包根目录（默认当前目录）；`--docs <dir>` 覆盖站点/文档根目录（`docs.site.output.root` 与翻译缺失报告基准），不改变 README 路径；`--lang <locale>` 只控制 CLI 消息语言（文档始终生成 `en-US` 与 `zh-CN`）；`--json` 让每条日志（含错误）输出一行 JSON：`level` / `code` / `message` / `data`。
 - `build` 选项：`--readmes` 同时为聚合站点各条目生成 README；`--only <a,b>` 只重写选中条目的页面与 README，不裁剪全局 sidebar / manifest / 缺失报告；`--template` / `--page-template` 覆盖 README / 非组件页面模板；`--dry-run` 按 `check` 流程只读校验且不写盘（加 `--readmes` 也校验 README），适合生成前预览与 CI。
 - `readme` 选项：`--component <name>` 限定单个组件，`--meta <file>` 指定元数据，`--only <a,b>` 过滤条目，`--template` 覆盖 README 模板，`--dry-run` 只校验不写盘；不会生成站点页面。
 - `check` 选项：`--readmes` 额外检查语言切换、源语言残留与跨站链接；`--standalone` 强制只校验根目录当前包；`--component` / `--meta` / `--only` 限定范围；`--template` / `--page-template` 校验模板渲染。
 - `translate` 选项：`--docs` 定位缺失报告、`--only` 过滤条目；它只写回翻译 JSON，不修改正文与 README。
+- `check-language` 选项：`--root`、`--lang`（目标语言，默认 `en-US`）、`--target-locale`、`--source-locale`、`--skip`、`--json`；不写盘，发现残留时退出码为 `1`。
 - 聚合站点要同时产出每个条目的 README，使用 `uilo-press build --readmes` 或配置 `docs.site.readmes: true`；不要在仓库根用 `readme` 代替站点构建。
 - 兼容旧写法：裸 `uilo-press --standalone` 与 `readme --standalone` 仍按单包 README 执行；`--with-readmes` / `-w` 仍等价于 `build --readmes`；`--component` 仅用于 `readme` / `check`，站点局部更新用 `--only`。
 
@@ -447,6 +449,9 @@ pnpm exec uilo-press build --dry-run
 
 # 单包
 pnpm exec uilo-press check --standalone --readmes
+
+# 源语言残留检查（只读）
+pnpm exec uilo-press check-language --root . --json
 ```
 
 `check` 失败时退出码为 `1`；`--json` 下每行日志（含错误）输出为可解析 JSON。生成的站点还会写出 `public/llms.txt` 与 `public/llms-full.txt`，供代理快速发现文档入口。

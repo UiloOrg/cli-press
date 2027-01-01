@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Release mode
+        type: choice
+        options: [auto, plan, publish]
+        default: auto
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: publish-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    uses: UiloOrg/ci-workflows/.github/workflows/package-release.yml@b9511cf01fb23d75418e6044f36b10940352918a
+    with:
+      ci-ref: b9511cf01fb23d75418e6044f36b10940352918a
+      head-sha: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+      mode: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
+      run-url: ${{ github.event.workflow_run.html_url || '' }}

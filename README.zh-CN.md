@@ -318,13 +318,15 @@ docs: {
 | 单包 README  | `uilo-press readme`                     | `buildReadme` | 只处理 `--root` 当前包，忽略站点 `entries`，只写该包 README，不写站点页面 |
 | 校验         | `uilo-press check`                      | `checkDocs`   | 校验条目/配置/缺失翻译/模板；不写盘；加 `--readmes` 同时校验已生成 README |
 | 翻译缺失文案 | `uilo-press translate`                  | —             | 只补缺失英文字段，写回翻译 JSON，不改正文与 README                        |
+| 源语言残留   | `uilo-press check-language`             | —             | 扫描文档、示例、i18n 与 TSDoc 的源语言残留，不写盘                        |
 
-- 别名：`build`/`b`、`readme`/`r`、`check`/`c`、`translate`/`t`。每个命令只接受自身选项；参数可写在命令前或后，默认命令为 `build`。
+- 别名：`build`/`b`、`readme`/`r`、`check`/`c`、`translate`/`t`、`check-language`/`l`。每个命令只接受自身选项；参数可写在命令前或后，默认命令为 `build`。
 - 通用选项：`--root <dir>` 指向仓库或当前包根目录（默认当前目录）；`--docs <dir>` 覆盖站点/文档根目录（`docs.site.output.root` 与翻译缺失报告基准），不改变 README 路径；`--lang <locale>` 只控制 CLI 消息语言（文档始终生成 `en-US` 与 `zh-CN`）；`--json` 让每条日志（含错误）输出一行 JSON：`level` / `code` / `message` / `data`。
 - `build` 选项：`--readmes` 同时为聚合站点各条目生成 README；`--only <a,b>` 只重写选中条目的页面与 README，不裁剪全局 sidebar / manifest / 缺失报告；`--template` / `--page-template` 覆盖 README / 非组件页面模板；`--dry-run` 按 `check` 流程只读校验且不写盘（加 `--readmes` 也校验 README），适合生成前预览与 CI。
 - `readme` 选项：`--component <name>` 限定单个组件，`--meta <file>` 指定元数据，`--only <a,b>` 过滤条目，`--template` 覆盖 README 模板，`--dry-run` 只校验不写盘；不会生成站点页面。
 - `check` 选项：`--readmes` 额外检查语言切换、源语言残留与跨站链接；`--standalone` 强制只校验根目录当前包；`--component` / `--meta` / `--only` 限定范围；`--template` / `--page-template` 校验模板渲染。
 - `translate` 选项：`--docs` 定位缺失报告、`--only` 过滤条目；它只写回翻译 JSON，不修改正文与 README。
+- `check-language` 选项：`--root`、`--lang`（目标语言，默认 `en-US`）、`--target-locale`、`--source-locale`、`--skip`、`--json`；不写盘，发现残留时退出码为 `1`。
 - 聚合站点要同时产出每个条目的 README，使用 `uilo-press build --readmes` 或配置 `docs.site.readmes: true`；不要在仓库根用 `readme` 代替站点构建。
 - 兼容旧写法：裸 `uilo-press --standalone` 与 `readme --standalone` 仍按单包 README 执行；`--with-readmes` / `-w` 仍等价于 `build --readmes`；`--component` 仅用于 `readme` / `check`，站点局部更新用 `--only`。
 
@@ -463,6 +465,9 @@ pnpm exec uilo-press build --dry-run
 
 # 单包
 pnpm exec uilo-press check --standalone --readmes
+
+# 源语言残留检查（只读）
+pnpm exec uilo-press check-language --root . --json
 ```
 
 `check` 失败时退出码为 `1`；`--json` 下每行日志（含错误）输出为可解析 JSON。生成的站点还会写出 `public/llms.txt` 与 `public/llms-full.txt`，供代理快速发现文档入口。
@@ -594,6 +599,23 @@ Uilo Press 文档构建、校验与翻译
 | `-j, --json` | boolean | —       | 结构化输出                 |
 | `-o, --only` | string  | —       | 只处理指定条目（逗号分隔） |
 
+### `check-language`
+
+检查文档源语言残留
+
+**用法**：`uilo-press check-language [options]`
+
+**简称**：`l`
+
+| 选项              | 类型    | 默认值  | 说明                           |
+| ----------------- | ------- | ------- | ------------------------------ |
+| `-r, --root`      | string  | —       | 仓库或当前包根目录             |
+| `-l, --lang`      | string  | `en-US` | CLI 消息语言                   |
+| `-j, --json`      | boolean | —       | 结构化输出                     |
+| `--target-locale` | string  | —       | 要检查的目标语言（默认 en-US） |
+| `--source-locale` | string  | —       | 要检测的源语言（默认 zh-CN）   |
+| `--skip`          | string  | —       | 额外跳过的目录名（逗号分隔）   |
+
 <details>
 <summary>API 参考（展开查看）</summary>
 
@@ -656,6 +678,21 @@ checkDocs(options?: DocsBuildOptions): Promise<DocsBuildResult>
 | `options?` | `DocsBuildOptions` | —      | 校验选项。 |
 
 **返回值**：`Promise<DocsBuildResult>` — 校验结果。
+
+#### `scanDocsLanguage`
+
+```ts
+scanDocsLanguage(root?: string, options?: DocsLanguageScanOptions): DocsLanguageScanResult
+```
+
+扫描目标语言文档中的源语言残留。
+
+| 参数       | 类型                      | 默认值 | 说明                           |
+| ---------- | ------------------------- | ------ | ------------------------------ |
+| `root?`    | `string`                  | —      | 扫描根目录，默认当前工作目录。 |
+| `options?` | `DocsLanguageScanOptions` | —      | 扫描选项。                     |
+
+**返回值**：`DocsLanguageScanResult` — 扫描结果。
 
 ### 类型定义
 
@@ -799,5 +836,48 @@ checkDocs(options?: DocsBuildOptions): Promise<DocsBuildResult>
 | `render?`        | `Promise<void> \| void` | `—`    | 渲染钩子，可调用 `writePage` / `emitFile` / `addSidebar` / `addNav`。 |
 | `afterRender?`   | `Promise<void> \| void` | `—`    | 渲染与写盘后的钩子。                                                  |
 | `validate?`      | `Promise<void> \| void` | `—`    | 校验钩子，向 `ctx.diagnostics` 追加错误消息。                         |
+
+#### `DocsLanguageIssue`
+
+文档语言残留问题。
+
+| 字段      | 类型     | 默认值 | 说明                                            |
+| --------- | -------- | ------ | ----------------------------------------------- |
+| `file`    | `string` | `—`    | 相对扫描根目录的文件路径。                      |
+| `label`   | `string` | `—`    | 残留位置标签（字段、文件名、键或 TSDoc 标签）。 |
+| `residue` | `string` | `—`    | 格式化后的残留行。                              |
+
+#### `DocsLanguageCounts`
+
+文档语言扫描统计。
+
+| 字段          | 类型     | 默认值 | 说明                         |
+| ------------- | -------- | ------ | ---------------------------- |
+| `packageJson` | `number` | `—`    | 检查的 package.json 描述数。 |
+| `readme`      | `number` | `—`    | 检查的 README 数。           |
+| `content`     | `number` | `—`    | 检查的目标语言内容源数。     |
+| `examples`    | `number` | `—`    | 检查的目标语言示例数。       |
+| `i18n`        | `number` | `—`    | 检查的目标语言语言包数。     |
+| `tsdoc`       | `number` | `—`    | 检查的英文 TSDoc 片段数。    |
+
+#### `DocsLanguageScanOptions`
+
+文档语言扫描选项。
+
+| 字段            | 类型                     | 默认值 | 说明                                             |
+| --------------- | ------------------------ | ------ | ------------------------------------------------ |
+| `targetLocale?` | `string`                 | `—`    | 目标语言，默认 en-US。                           |
+| `sourceLocale?` | `string`                 | `—`    | 源语言，默认 zh-CN。                             |
+| `skipDirs?`     | `Iterable<string>`       | `—`    | 追加跳过的目录名。                               |
+| `patterns?`     | `Record<string, RegExp>` | `—`    | 源语言残留模式，按 sourceLocale 匹配，支持覆盖。 |
+
+#### `DocsLanguageScanResult`
+
+文档语言扫描结果。
+
+| 字段     | 类型                  | 默认值 | 说明           |
+| -------- | --------------------- | ------ | -------------- |
+| `issues` | `DocsLanguageIssue[]` | `—`    | 残留问题列表。 |
+| `counts` | `DocsLanguageCounts`  | `—`    | 扫描统计。     |
 
 </details>
